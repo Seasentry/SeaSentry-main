@@ -367,7 +367,7 @@ Vercel projects:
 - **Frontend:** Vercel project `seasentry-main-frontend`, **Root Directory**
   `frontend`, served at https://seasentry.space (`www` redirects there).
   `BACKEND_URL` points at the API below.
-- **Backend:** Vercel project `seasentry-api`, **Root Directory** `backend`,
+- **Backend:** Vercel project `seasentry-main-backend`, **Root Directory** `backend`,
   served at https://api.seasentry.space. See
   [backend/README.md](backend/README.md#deploying-to-vercel) for its env vars.
 - **Database:** Supabase Postgres (project `naidirvetjaevlbremov`,
