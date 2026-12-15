@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { AUTH_COOKIE_NAME } from "@/lib/auth";
 
-/** Base URL of the FastAPI backend (Render in prod, local uvicorn in dev). */
+/** Base URL of the FastAPI backend (Vercel in prod, local uvicorn in dev). */
 export function backendUrl(): string {
   const url = process.env.BACKEND_URL;
   if (!url) {

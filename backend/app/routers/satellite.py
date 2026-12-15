@@ -21,17 +21,27 @@ Imagery comes from Microsoft Planetary Computer (no key); results are
 cached so map loads don't refetch the same pass.
 """
 
+import base64
+import io
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
+import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from PIL import Image
 
 from app import models
 from app.deps import get_current_user
 from app.satellite import (
+    ATTRIBUTION,
     SatelliteFetchError,
+    _composite,
+    fetch_optical_tile,
+    group_passes,
+    search_scenes,
+    tile_bbox,
     fetch_sar_mosaic,
     fetch_sar_overview,
     fetch_sar_pass,
@@ -127,3 +137,70 @@ def passes(
             cached = (time.time(), {"days": days, "passes": [_iso(p) for p in found]}, {})
             _cache[key] = cached
     return cached[1]  # type: ignore[return-value]
+
+
+def _b64(image: Image.Image, fmt: str) -> str:
+    buf = io.BytesIO()
+    if fmt == "JPEG":
+        image.convert("RGB").save(buf, format="JPEG", quality=86, optimize=True)
+    else:
+        image.save(buf, format="PNG", optimize=True)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _scene_info(scenes: list) -> dict:
+    return {"acquired": _iso(scenes[0].acquired), "scenes": [s.id for s in scenes], "platform": scenes[0].platform}
+
+
+@router.get("/evidence")
+def evidence(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    time_iso: str = Query(alias="time"),
+    half: float = Query(default=0.12, ge=0.03, le=0.3),
+    _current_user: models.User = Depends(get_current_user),
+) -> dict:
+    """The satellite pictures for an incident report: the Sentinel-1 radar
+    pass nearest the incident time and the clearest Sentinel-2 true-colour
+    image around it, both over the same box. Either can be null (no pass, or
+    cloud); the report says so instead of leaving a gap."""
+    around = _parse_pass(time_iso)
+    key = ("evidence", round(lat, 3), round(lng, 3), _iso(around), round(half, 3))
+    with _lock:
+        cached = _cache.get(key)
+        if cached and time.time() - cached[0] < 3600:
+            return cached[1]  # type: ignore[return-value]
+    bbox = tile_bbox(lat, lng, half)
+    size = 768
+    result: dict = {"bbox": bbox, "size": size, "sar": None, "optical": None, "sarError": None, "opticalError": None}
+
+    try:
+        scenes = search_scenes(bbox, around - timedelta(days=3), around + timedelta(days=3))
+        passes = [p for p in group_passes(scenes) if sum(s.covered(bbox) for s in p) > 0]
+        if not passes:
+            raise SatelliteFetchError("No Sentinel-1 pass within 3 days of the incident time.")
+        chosen = min(passes, key=lambda p: abs((p[0].acquired - around).total_seconds()))
+        rgba = np.asarray(Image.open(io.BytesIO(_composite(chosen, bbox, size, size, detector_bands=True, crs=None))).convert("RGBA"), dtype=np.float32)
+        # Plain VV in grayscale over -25..-5 dB, the way radar is read; no-data black.
+        gray = (np.clip((-25.0 + rgba[:, :, 0] / 255.0 * 25.0 + 25.0) / 20.0, 0, 1) * 255).astype(np.uint8)
+        gray[rgba[:, :, 3] == 0] = 0
+        info = _scene_info(chosen)
+        info["polarization"] = "VV+VH" if all(s.dual_pol for s in chosen) else "VV"
+        info["image"] = _b64(Image.fromarray(gray, "L"), "PNG")
+        result["sar"] = info
+    except SatelliteFetchError as e:
+        result["sarError"] = str(e)
+
+    try:
+        png, group = fetch_optical_tile(bbox, size, size, around)
+        info = _scene_info(group)
+        info["cloudCover"] = round(max(s.cloud or 0.0 for s in group), 1)
+        info["image"] = _b64(Image.open(io.BytesIO(png)), "JPEG")
+        result["optical"] = info
+    except SatelliteFetchError as e:
+        result["opticalError"] = str(e)
+
+    result["attribution"] = ATTRIBUTION.format(year=around.year)
+    with _lock:
+        _cache[key] = (time.time(), result, {})
+    return result

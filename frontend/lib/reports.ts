@@ -7,6 +7,7 @@
 // ============================================================
 
 import { createPdf } from "@/lib/pdf";
+import { annotateOptical, annotateSar, fetchEvidence, renderLocatorMap } from "@/lib/report-images";
 import { formatAreaM2 } from "@/lib/format";
 import { compassLabel, OIL_FILM_THICKNESS_M, SORBENT_RATIO_G, type ResponseMaterials, type SpillSourceResult } from "@/lib/spill-physics";
 import { isMeasuredScan } from "@/lib/incident-metrics";
@@ -45,6 +46,14 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const when = (iso: string, lang: Language) => `${formatWorkspaceTime(iso, lang)} AZT`;
 const fullTime = (iso: string, lang: Language) => `${formatWorkspaceDateTime(iso, lang)} AZT`;
 
+const utc = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
+/** Short area for a tile: km² from one square kilometre up. */
+const tileArea = (m2: number) => (m2 >= 1e6 ? `${(m2 / 1e6).toFixed(1)} km²` : `${Math.round(m2).toLocaleString("en-US")} m²`);
+const tileVolume = (l: number) => (l >= 1e6 ? `≈ ${Math.round(l / 1000).toLocaleString("en-US")} m³` : `≈ ${litres(l)} L`);
+const litres = (v: number) => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
+/** Film thickness (µm) per Bonn Agreement appearance class; the last is open-ended. */
+const APPEARANCE_UM: [number, number | null][] = [[0.04, 0.3], [0.3, 5], [5, 50], [50, 200], [200, null]];
+
 export async function downloadIncidentPdf(incident: Incident, materials: ResponseMaterials, estimate: SpillSourceResult | null, t: Translations, lang: Language) {
   const p = t.pdf;
   const f = p.form;
@@ -57,7 +66,21 @@ export async function downloadIncidentPdf(incident: Incident, materials: Respons
   const lengthKm = Math.sqrt(incident.areaM2) / 1000;
   const docNo = `SS-${incident.displayId.replace("#", "")}-R1`;
   const volumeText = f.quantityValue(Math.round(volumeL).toLocaleString("en-US"), materials.oilMassKg.toLocaleString("en-US"), thicknessMm);
+  const areaText = incident.areaM2 >= 1e6 ? `${(incident.areaM2 / 1e6).toFixed(2)} km²` : formatAreaM2(incident.areaM2);
+  const score = measured ? `${Math.round(incident.aiProbability * 100)}%` : null;
 
+  // Satellite pictures: the backend's radar pass and optical image around the incident, with the
+  // measured outline drawn on the radar. Missing pieces are reported on the page, not skipped silently.
+  const evidence = await fetchEvidence(incident);
+  const sarUrl = evidence?.sar ? await annotateSar(evidence, incident).catch(() => null) : null;
+  const opticalUrl = evidence?.optical ? await annotateOptical(evidence, incident).catch(() => null) : null;
+  const storedTile = incident.sarImageBase64 ? `data:image/png;base64,${incident.sarImageBase64}` : null;
+  const storedOverlay = incident.sarOverlayBase64 ? `data:image/png;base64,${incident.sarOverlayBase64}` : null;
+  const locator = renderLocatorMap(incident);
+  const sarFigure = evidence?.sar && sarUrl ? { dataUrl: sarUrl, caption: f.sarCaption(evidence.sar.platform), detail: f.sarDetail(`${fullTime(evidence.sar.acquired, lang)} / ${utc(evidence.sar.acquired)}`, evidence.sar.scenes[0] ?? "—", evidence.sar.polarization ?? "VV") } : null;
+  const opticalFigure = evidence?.optical && opticalUrl ? { dataUrl: opticalUrl, caption: f.opticalCaption(evidence.optical.platform), detail: f.opticalDetail(`${fullTime(evidence.optical.acquired, lang)} / ${utc(evidence.optical.acquired)}`, evidence.optical.cloudCover ?? 0, evidence.optical.scenes[0] ?? "—") } : null;
+
+  // ── Cover ──
   pdf.banner(`SeaSentry · ${f.banner}`, docNo);
   pdf.docControl([
     [f.docNo, docNo],
@@ -65,8 +88,26 @@ export async function downloadIncidentPdf(incident: Incident, materials: Respons
     [f.issued, `${now.slice(0, 10)} (UTC)`],
     [f.classification, f.classificationValue],
   ]);
+  pdf.title(incident.title || incident.location, `${incident.location} · ${incident.lat.toFixed(4)}°N, ${incident.lng.toFixed(4)}°E · ${p.generated(fullTime(now, lang))}`);
+  pdf.tiles([
+    { label: f.tileRisk, value: t.risk[incident.risk] },
+    { label: f.tileArea, value: tileArea(incident.areaM2) },
+    { label: f.tileVolume, value: tileVolume(volumeL) },
+    { label: f.tileScore, value: score ?? d.notMeasured },
+    { label: f.tileTier, value: f.tier[incident.risk].split(":")[0] },
+  ]);
+  pdf.figurePair(
+    sarFigure ?? (storedOverlay ? { dataUrl: storedOverlay, caption: f.storedOverlay } : null),
+    locator ? { dataUrl: locator, caption: f.locatorCaption } : null,
+    sarFigure || storedOverlay ? "" : f.sarMissing(evidence?.sarError ?? d.noImagery),
+    "—",
+  );
+  pdf.heading(f.sectionSummary);
+  pdf.paragraph(f.summary(fullTime(incident.timestamp, lang), incident.location, incident.detectionSource, areaText, t.risk[incident.risk], score, t.status[incident.status]), 10);
   pdf.paragraph(f.priorityNote, 8.5, true);
+  pdf.pageBreak();
 
+  // ── 2. Initial spill report ──
   pdf.heading(f.sectionInitial);
   pdf.formRow({ label: f.spillTime, value: f.spillTimeUnknown(fullTime(incident.timestamp, lang)), priority: true }, { label: f.reportTime, value: fullTime(now, lang) });
   pdf.formRow({ label: f.discovered, value: `${fullTime(incident.timestamp, lang)} (${incident.detectionSource})`, priority: true }, { label: f.sightedBy, value: incident.detectionSource });
@@ -76,40 +117,33 @@ export async function downloadIncidentPdf(incident: Incident, materials: Respons
   pdf.formRow({ label: `${f.spillSource} (${f.suspected})`, value: incident.estimatedCause || "—", priority: true });
   pdf.formRow({ label: f.material, value: f.materialPending, priority: true });
   pdf.formRow({ label: `${f.quantity} (${d.estimateTag})`, value: volumeText, priority: true }, { label: f.rate, value: f.manual });
-  pdf.formRow({ label: `${f.size} (${measured ? d.measuredTag : d.reportedTag})`, value: f.sizeValue(formatAreaM2(incident.areaM2), `${lengthKm.toFixed(2)} km`) });
+  pdf.formRow({ label: `${f.size} (${measured ? d.measuredTag : d.reportedTag})`, value: f.sizeValue(areaText, `${lengthKm.toFixed(2)} km`) });
   if (estimate?.available) pdf.formRow({ label: `${f.movement} (${d.calculationTag})`, value: d.driftSpeedToward(estimate.driftSpeedKmh, compassLabel(estimate.downwindBearingDeg)) });
   pdf.formRow({ label: f.hazard, value: t.risk[incident.risk], priority: true });
 
-  pdf.heading(f.sectionNotify);
-  pdf.formRow({ label: f.notifyTime, value: fullTime(incident.timestamp, lang) }, { label: f.notifySubstance, value: f.notifyPending });
-  pdf.formRow({ label: f.notifyDescription, value: incident.title || incident.location });
-  pdf.formRow({ label: `${f.notifyVolume} (${d.estimateTag})`, value: volumeText });
-  pdf.formRow({ label: f.notifyImmediate, value: incident.status === "rejected" ? "—" : `${materials.team} (${f.planned})` });
-  pdf.formRow({ label: f.notifyCorrective, value: f.notifyPending });
-  pdf.paragraph(`${f.regulatorHeading}: ${volumeL > 50 ? f.regulatorAbove : f.regulatorBelow}`, 10);
-  pdf.paragraph(f.regulatorNote, 8.5, true);
-
-  pdf.heading(f.sectionTier);
-  pdf.formRow({ label: f.tierLabel, value: f.tier[incident.risk] });
-  pdf.paragraph(f.tierNote, 8.5, true);
-
-  pdf.heading(f.sectionEvidence);
+  // ── 3. Satellite evidence ──
+  pdf.heading(f.sectionEvidence, 100);
+  pdf.figurePair(sarFigure, opticalFigure, f.sarMissing(evidence?.sarError ?? d.noImagery), f.opticalMissing(evidence?.opticalError ?? d.noImagery));
+  if (evidence?.optical) {
+    const gap = Math.abs(Date.parse(evidence.optical.acquired) - Date.parse(incident.timestamp)) / 86_400_000;
+    if (gap >= 1) pdf.paragraph(f.opticalGap(Math.round(gap)), 8.5, true);
+  }
+  if (storedTile) pdf.figurePair({ dataUrl: storedTile, caption: f.storedTile, detail: incident.detectionSource }, storedOverlay ? { dataUrl: storedOverlay, caption: f.storedOverlay } : null, "", "—");
   pdf.field(d.decision, d.humanDecision[incident.humanDecision as keyof typeof d.humanDecision] ?? incident.humanDecision);
   if (incident.humanDecisionBy) pdf.field(d.specialist, incident.humanDecisionBy);
   if (incident.humanDecisionAt) pdf.field(d.decidedAt, fullTime(incident.humanDecisionAt, lang));
   if (incident.humanDecisionNote) pdf.field(d.notes, incident.humanDecisionNote);
   if (measured) {
     pdf.field(d.detectorScore, `${Math.round(incident.aiProbability * 100)}% (${d.measuredTag})`);
+    if (incident.texturePct != null && incident.edgePct != null && incident.contrastPct != null) pdf.field(f.subScores, f.subScoreValue(Math.round(incident.texturePct), Math.round(incident.edgePct), Math.round(incident.contrastPct)));
     pdf.paragraph(d.detectorScoreNote, 9, true);
   } else {
     pdf.field(d.detectorScore, d.notMeasured);
   }
   if (incident.aiSummary) pdf.paragraph(incident.aiSummary);
   pdf.paragraph(f.volumeAssumption(thicknessMm), 8.5, true);
-  if (incident.sarImageBase64) pdf.image(incident.sarImageBase64, d.originalSar, 72);
-  if (incident.sarOverlayBase64) pdf.image(incident.sarOverlayBase64, d.aiOverlay, 72);
-  if (!incident.sarImageBase64) pdf.paragraph(incident.detectionSource === "Manual report" ? d.noImageryManual : d.noImagery, 9, true);
 
+  // ── 4. Location and drift ──
   pdf.heading(`${f.sectionTrajectory} (${d.calculationTag})`);
   if (estimate?.available) {
     pdf.field(d.estimatedRuptureCoords, `${estimate.lat.toFixed(4)}°N, ${estimate.lng.toFixed(4)}°E`);
@@ -121,23 +155,71 @@ export async function downloadIncidentPdf(incident: Incident, materials: Respons
     pdf.paragraph(estimate?.reason === "too-stale" ? d.tooStaleNote(estimate.hoursElapsed ?? 0) : d.windDataUnavailable, 9, true);
   }
 
+  // ── 5. Volume scenarios ──
+  pdf.heading(f.sectionVolume, 50);
+  pdf.paragraph(f.volumeIntro(areaText), 9);
+  pdf.table(
+    f.volumeCols,
+    APPEARANCE_UM.map(([low, high], i) => [
+      f.appearances[i],
+      high === null ? `> ${low} µm` : `${low} – ${high} µm`,
+      high === null ? `> ${litres(incident.areaM2 * low * 1e-3)} L` : `${litres(incident.areaM2 * low * 1e-3)} – ${litres(incident.areaM2 * high * 1e-3)} L`,
+    ]),
+    [34, 30, 46],
+  );
+  pdf.paragraph(f.volumeNote, 8.5, true);
+
+  // ── 6. Notification ──
+  pdf.heading(f.sectionNotify, 50);
+  pdf.formRow({ label: f.notifyTime, value: fullTime(incident.timestamp, lang) }, { label: f.notifySubstance, value: f.notifyPending });
+  pdf.formRow({ label: f.notifyDescription, value: incident.title || incident.location });
+  pdf.formRow({ label: `${f.notifyVolume} (${d.estimateTag})`, value: volumeText });
+  pdf.formRow({ label: f.notifyImmediate, value: incident.status === "rejected" ? "—" : `${materials.team} (${f.planned})` });
+  pdf.formRow({ label: f.notifyCorrective, value: f.notifyPending });
+  pdf.paragraph(`${f.regulatorHeading}: ${volumeL > 50 ? f.regulatorAbove : f.regulatorBelow}`, 10);
+  pdf.paragraph(f.regulatorNote, 8.5, true);
+
+  // ── 7. Tier ──
+  pdf.heading(f.sectionTier, 24);
+  pdf.formRow({ label: f.tierLabel, value: f.tier[incident.risk] });
+  pdf.paragraph(f.tierNote, 8.5, true);
+
+  // ── 8. Resources ──
   if (incident.status !== "rejected") {
-    pdf.heading(`${f.sectionResources} (${d.estimateTag}, ${f.planned})`);
+    pdf.heading(`${f.sectionResources} (${d.estimateTag}, ${f.planned})`, 50);
     pdf.paragraph(d.requirementsNote, 9, true);
-    pdf.field(d.boomRequired, `${materials.boomMeters} m`);
-    pdf.field(d.sorbentRequired, `${materials.sorbentKg} kg`);
-    pdf.field(d.skimmerUnits, String(materials.skimmerUnits));
-    pdf.field(d.supportVessels, String(materials.vesselCount));
-    pdf.field(d.estimatedDuration, `${materials.durationHours} h`);
-    pdf.field(d.costEstimate, `$${materials.estimatedCostUsd.toLocaleString("en-US")}`);
-    pdf.paragraph(d.sorbentRatioNote(SORBENT_RATIO_G, materials.oilMassKg), 9, true);
+    pdf.table(f.resCols, [
+      [f.resBoom, `${materials.boomMeters} m`, f.resBoomBasis],
+      [f.resSorbent, `${materials.sorbentKg} kg`, `${f.resSorbentBasis} (${materials.oilMassKg} kg; ${d.sorbentRatioNote(SORBENT_RATIO_G, materials.oilMassKg)})`],
+      [f.resSkimmers, String(materials.skimmerUnits), f.resSkimmersBasis],
+      [f.resVessels, String(materials.vesselCount), f.resVesselsBasis],
+      [f.resDuration, `${materials.durationHours} h`, f.resDurationBasis],
+      [f.resCost, `$${materials.estimatedCostUsd.toLocaleString("en-US")}`, f.resCostBasis],
+    ], [30, 24, 56]);
   }
 
-  pdf.heading(f.sectionOpen);
-  [f.openRelease, f.openMaterial, f.openAppearance, f.openRecovered, f.openWeather, f.openEffects, f.openAgencies].forEach((label) => pdf.blank(label));
+  // ── 9. Timeline ──
+  pdf.heading(f.sectionTimeline, 40);
+  const events: string[][] = [[fullTime(incident.timestamp, lang), f.evDetected, incident.detectionSource]];
+  if (incident.humanDecisionAt) events.push([fullTime(incident.humanDecisionAt, lang), d.humanDecision[incident.humanDecision as keyof typeof d.humanDecision] ?? incident.humanDecision, incident.humanDecisionBy || f.evDecision]);
+  events.push([fullTime(now, lang), f.evReport, f.evSystem]);
+  pdf.table(f.timelineCols, events, [34, 46, 30]);
 
+  // ── 10. Items to complete by hand, notification log ──
+  pdf.heading(f.sectionOpen, 60);
+  [f.openRelease, f.openMaterial, f.openAppearance, f.openRecovered, f.openWeather, f.openEffects, f.openAgencies].forEach((label) => pdf.blank(label));
+  pdf.heading(f.notifyLogHeading, 40);
+  pdf.table(f.notifyLogCols, [["", "", "", ""], ["", "", "", ""], ["", "", "", ""]], [36, 22, 30, 22]);
+
+  // ── 11. Sign-off ──
   pdf.heading(f.sectionSignoff, 36);
   pdf.signoff([f.prepared, f.reviewed, f.approved], [f.signName, f.signSignature, f.signDate]);
+
+  // ── 12. Sources and method ──
+  pdf.heading(f.sectionSources, 40);
+  f.sources.forEach((line) => pdf.paragraph(`• ${line}`, 8.5, true));
+  if (evidence?.attribution) pdf.paragraph(evidence.attribution, 8.5, true);
+  pdf.paragraph(f.disclaimer, 8.5);
 
   pdf.save(`seasentry-incident-${incident.displayId.replace("#", "")}-${stamp()}.pdf`, p.footer);
 }

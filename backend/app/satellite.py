@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from app import geo
@@ -32,6 +33,7 @@ from app.config import settings
 _STAC_SEARCH_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
 _DATA_URL = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox"
 COLLECTION = "sentinel-1-rtc"
+OPTICAL_COLLECTION = "sentinel-2-l2a"
 ATTRIBUTION = "Contains modified Copernicus Sentinel data {year}, processed by Microsoft Planetary Computer"
 
 # Detector tile: dual-polarization (VV + VH), dB-scaled and packed into a
@@ -116,6 +118,7 @@ class Scene:
         polygons = geometry.get("coordinates", [])
         self.rings = [polygons[0]] if geometry.get("type") == "Polygon" else [p[0] for p in polygons if p]
         self.platform: str = feature["properties"].get("platform", "Sentinel-1")
+        self.cloud: Optional[float] = feature["properties"].get("eo:cloud_cover")
 
     def covered(self, bbox: list[float]) -> float:
         return sum(_clip_area(ring, bbox) for ring in self.rings)
@@ -147,6 +150,31 @@ def search_scenes(bbox: list[float], start: datetime, end: datetime, max_pages: 
             break
         url = follow.get("href", _STAC_SEARCH_URL)
         body = follow.get("body") if follow.get("method", "GET").upper() == "POST" else None
+    return sorted(scenes, key=lambda s: s.acquired)
+
+
+def search_optical(bbox: list[float], start: datetime, end: datetime, max_cloud: float) -> list[Scene]:
+    """Sentinel-2 L2A scenes over bbox in [start, end] with at most max_cloud %
+    cloud cover. The catalogue holds re-processed duplicates of one
+    acquisition; those are dropped (first id per tile and time wins)."""
+    body = {
+        "collections": [OPTICAL_COLLECTION],
+        "bbox": bbox,
+        "datetime": f"{_iso(start)}/{_iso(end)}",
+        "limit": 100,
+        "query": {"eo:cloud_cover": {"lt": max_cloud}},
+    }
+    found = json.loads(_request(_STAC_SEARCH_URL, body, timeout=30))
+    seen: set[tuple[str, str]] = set()
+    scenes: list[Scene] = []
+    for feature in found.get("features", []):
+        scene = Scene(feature)
+        parts = scene.id.split("_")  # S2A_MSIL2A_<time>_R049_T39TVE_<processed>
+        key = (parts[4] if len(parts) > 4 else scene.id, _iso(scene.acquired))
+        if key in seen:
+            continue
+        seen.add(key)
+        scenes.append(scene)
     return sorted(scenes, key=lambda s: s.acquired)
 
 
@@ -224,6 +252,59 @@ def _render(scene: Scene, bbox: list[float], width: int, height: int, expression
     box = ",".join(f"{v:.6f}" for v in bbox)
     url = f"{_DATA_URL}/{box}/{width}x{height}.png?{urllib.parse.urlencode(params)}"
     return Image.open(io.BytesIO(_request(url, timeout=timeout)))
+
+
+def _render_optical(scene: Scene, bbox: list[float], width: int, height: int, timeout: int = 90) -> Image.Image:
+    params = [("collection", OPTICAL_COLLECTION), ("item", scene.id), ("assets", "visual"), ("asset_bidx", "visual|1,2,3"), ("nodata", "0")]
+    box = ",".join(f"{v:.6f}" for v in bbox)
+    url = f"{_DATA_URL}/{box}/{width}x{height}.png?{urllib.parse.urlencode(params)}"
+    return Image.open(io.BytesIO(_request(url, timeout=timeout))).convert("RGBA")
+
+
+def fetch_optical_tile(
+    bbox: list[float], width: int, height: int, around: datetime, window_days: int = 10, max_cloud: float = 40.0
+) -> tuple[bytes, list[Scene]]:
+    """True-colour Sentinel-2 image of bbox from the clear-enough acquisition
+    nearest in time to `around` (within window_days either side). Tiles of one
+    acquisition are stitched. Returns (PNG, scenes). Raises
+    SatelliteFetchError when there is no usable image, which is common: an
+    optical satellite sees nothing through cloud and revisits every few days."""
+    scenes = search_optical(bbox, around - timedelta(days=window_days), around + timedelta(days=window_days), max_cloud)
+    bbox_area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1])
+    groups = group_passes(scenes)
+    ranked = []
+    for group in groups:
+        coverage = min(1.0, sum(s.covered(bbox) for s in group) / bbox_area)
+        if coverage < 0.5:
+            continue
+        cloud = max(s.cloud or 0.0 for s in group)
+        ranked.append((abs((group[0].acquired - around).total_seconds()) / 86_400 + cloud / 25, group))
+    if not ranked:
+        raise SatelliteFetchError(
+            f"No clear Sentinel-2 image within {window_days} days of {around:%Y-%m-%d} (cloud cover under {max_cloud:.0f}%)."
+        )
+    # Best candidate first; a footprint can claim coverage the swath edge then
+    # leaves empty, so keep the first one whose rendered pixels are mostly valid.
+    for _, group in sorted(ranked, key=lambda r: r[0])[:4]:
+        group = [s for s in group if s.covered(bbox) > 0]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            layers = list(pool.map(lambda s: _render_optical(s, bbox, width, height), group))
+        canvas = layers[0]
+        for layer in layers[1:]:
+            canvas = Image.alpha_composite(canvas, layer)
+        alpha = np.asarray(canvas.getchannel("A"))
+        if (alpha > 0).mean() < 0.8:
+            continue
+        # Sea and coast are dark in true colour: stretch contrast for display only.
+        rgb = np.asarray(canvas.convert("RGB"), dtype=np.float32)
+        valid = alpha > 0
+        low, high = np.percentile(rgb[valid], (1, 99.5))
+        stretched = np.clip((rgb - low) / max(high - low, 1.0), 0, 1) ** 0.8 * 255
+        stretched[~valid] = 0
+        buf = io.BytesIO()
+        Image.fromarray(stretched.astype(np.uint8), "RGB").save(buf, format="PNG")
+        return buf.getvalue(), group
+    raise SatelliteFetchError("The clear Sentinel-2 images nearest this date only partly cover the area.")
 
 
 def _composite(scenes: list[Scene], bbox: list[float], width: int, height: int, *, detector_bands: bool, crs: Optional[str]) -> bytes:

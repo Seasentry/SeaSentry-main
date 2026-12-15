@@ -36,6 +36,7 @@ const MARGIN = 16;
 const WIDTH = 210 - MARGIN * 2;
 const BOTTOM = 280;
 
+export type Figure = { dataUrl: string; caption: string; detail?: string };
 export type FormCell = { label: string; value: string; priority?: boolean };
 
 export type PdfWriter = {
@@ -54,6 +55,16 @@ export type PdfWriter = {
   docControl: (cells: [string, string][]) => void;
   /** Two-column form row; `priority` cells carry a marker: fill these first. */
   formRow: (left: FormCell, right?: FormCell) => void;
+  /** Picture from a data URL, scaled to `widthMm`, with a caption (and a second line). */
+  figure: (dataUrl: string, widthMm: number, caption: string, detail?: string) => void;
+  /** Two pictures side by side, each with a caption and a detail line. */
+  figurePair: (left: Figure | null, right: Figure | null, noteLeft: string, noteRight: string) => void;
+  /** Metric tiles in one row: a large value over a small label. */
+  tiles: (items: { label: string; value: string }[]) => void;
+  /** Table with a shaded header row; rows wrap. */
+  table: (headers: readonly string[], rows: string[][], widths: number[]) => void;
+  /** Starts a new page. */
+  pageBreak: () => void;
   /** A labelled empty line for a person to complete by hand. */
   blank: (label: string, lines?: number) => void;
   /** Signature blocks side by side: one column per role. */
@@ -196,6 +207,109 @@ export async function createPdf(): Promise<PdfWriter> {
         doc.line(x, y + height - 3.2, x + colW, y + height - 3.2);
       });
       y += height;
+    },
+    figure: (dataUrl, widthMm, caption, detail) => {
+      const props = doc.getImageProperties(dataUrl);
+      const heightMm = (widthMm * props.height) / props.width;
+      ensure(heightMm + 14);
+      doc.addImage(dataUrl, props.fileType, MARGIN, y, widthMm, heightMm);
+      y += heightMm + 4;
+      text(caption, 8.5, true, [22, 49, 71]);
+      if (detail) text(detail, 8, false, [82, 103, 120]);
+      y += 2;
+    },
+    figurePair: (left, right, noteLeft, noteRight) => {
+      const colW = WIDTH / 2 - 2;
+      const maxH = 84;
+      // Each picture is scaled to fit its column and the height cap, keeping its aspect ratio.
+      const sizes = [left, right].map((f) => {
+        if (!f) return { w: colW, h: 0 };
+        const props = doc.getImageProperties(f.dataUrl);
+        const scale = Math.min(colW / props.width, maxH / props.height);
+        return { w: props.width * scale, h: props.height * scale };
+      });
+      const imgH = Math.max(...sizes.map((s) => s.h), 40);
+      ensure(imgH + 26);
+      let tallest = 0;
+      [left, right].forEach((fig, i) => {
+        const x = MARGIN + i * (colW + 4);
+        if (!fig) {
+          doc.setDrawColor(190, 208, 216);
+          doc.rect(x, y, colW, imgH);
+          doc.setFont(FONT, "normal");
+          doc.setFontSize(8.5);
+          doc.setTextColor(82, 103, 120);
+          (doc.splitTextToSize(i === 0 ? noteLeft : noteRight, colW - 8) as string[]).forEach((line, n) => doc.text(line, x + 4, y + 8 + n * 4));
+          return;
+        }
+        const props = doc.getImageProperties(fig.dataUrl);
+        doc.addImage(fig.dataUrl, props.fileType, x, y, sizes[i].w, sizes[i].h);
+        doc.setFont(FONT, "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(22, 49, 71);
+        const lines = doc.splitTextToSize(fig.caption, colW) as string[];
+        lines.forEach((line, n) => doc.text(line, x, y + sizes[i].h + 4 + n * 3.8));
+        doc.setFont(FONT, "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(82, 103, 120);
+        const detail = doc.splitTextToSize(fig.detail ?? "", colW) as string[];
+        detail.forEach((line, n) => doc.text(line, x, y + sizes[i].h + 4 + lines.length * 3.8 + n * 3.4));
+        tallest = Math.max(tallest, sizes[i].h + 4 + lines.length * 3.8 + detail.length * 3.4);
+      });
+      y += Math.max(tallest, imgH) + 6;
+    },
+    tiles: (items) => {
+      const gap = 3;
+      const w = (WIDTH - gap * (items.length - 1)) / items.length;
+      ensure(24);
+      items.forEach((item, i) => {
+        const x = MARGIN + i * (w + gap);
+        doc.setFillColor(238, 246, 247);
+        doc.roundedRect(x, y - 4, w, 19, 1.5, 1.5, "F");
+        doc.setFont(FONT, "bold");
+        doc.setFontSize(11.5);
+        doc.setTextColor(8, 127, 122);
+        doc.text((doc.splitTextToSize(item.value, w - 4) as string[])[0], x + 3, y + 3.5);
+        doc.setFont(FONT, "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(82, 103, 120);
+        doc.text((doc.splitTextToSize(item.label.toUpperCase(), w - 4) as string[])[0], x + 3, y + 10);
+      });
+      y += 22;
+    },
+    table: (headers, rows, widths) => {
+      const total = widths.reduce((a, b) => a + b, 0);
+      const scale = WIDTH / total;
+      const cols = widths.map((x) => x * scale);
+      const drawRow = (cells: readonly string[], header: boolean) => {
+        doc.setFont(FONT, header ? "bold" : "normal");
+        doc.setFontSize(8.5);
+        const lines = cells.map((c, i) => doc.splitTextToSize(c, cols[i] - 3) as string[]);
+        const rowH = Math.max(...lines.map((l) => l.length)) * 3.9 + 2.6;
+        ensure(rowH + 1);
+        if (header) {
+          doc.setFillColor(8, 127, 122);
+          doc.rect(MARGIN, y - 3.6, WIDTH, rowH, "F");
+        } else {
+          doc.setDrawColor(214, 226, 232);
+          doc.line(MARGIN, y - 3.6 + rowH, MARGIN + WIDTH, y - 3.6 + rowH);
+        }
+        if (header) doc.setTextColor(255, 255, 255);
+        else doc.setTextColor(22, 49, 71);
+        let x = MARGIN;
+        lines.forEach((cellLines, i) => {
+          cellLines.forEach((line, n) => doc.text(line, x + 1.5, y + n * 3.9));
+          x += cols[i];
+        });
+        y += rowH;
+      };
+      drawRow(headers, true);
+      rows.forEach((row) => drawRow(row, false));
+      y += 2;
+    },
+    pageBreak: () => {
+      doc.addPage();
+      y = 20;
     },
     blank: (label, lines = 1) => {
       const height = 5 + lines * 6.5;
