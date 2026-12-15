@@ -105,10 +105,14 @@ one workspace.
 - **Spill source back-calculation** — using live wind data and elapsed time
   since detection, the platform estimates the probable upwind rupture point,
   marks it on the map, and draws the actual (non-circular) slick boundary.
-- **Vessels** — AIS-style situational picture linked to nearby incidents
-  (currently mock data — see [What's still mock](#whats-still-mock)).
-- **Response** — a 4-column workflow board (Detection → Human Decision →
-  Cleanup → Resolution).
+- **Detections** — documented oil-slick events on real Sentinel-1 radar:
+  each shows the satellite's own image with the outline SeaSentry's detector
+  measured, the scene ids, the Copernicus credit and, kept apart, what
+  published sources report (see [Real demo cases](#real-demo-cases)).
+- **Vessels and AI analysis** are layers of the dashboard map
+  (`/dashboard?layers=vessels,ais` and `?layers=radar`); the old
+  `/vessels`, `/ai-analysis`, `/response` and `/account` URLs redirect there
+  or to `/incidents` and `/settings`.
 - **Reports** — aggregate operational stats, risk distribution, and a
   **report history** table: every PDF generated from an incident is also
   archived in the database with who generated it and the cost breakdown.
@@ -156,8 +160,8 @@ Next.js app (Vercel)
   │                        "middleware"; redirects unauthenticated users to
   │                        /login, redirects authenticated users away from
   │                        the auth pages)
-  ├─ Protected AppShell pages: dashboard, incidents, vessels, ai-analysis,
-  │                        response, reports, account, admin
+  ├─ Protected AppShell pages: dashboard, detections, incidents, reports,
+  │                        settings, admin
   └─ app/api/*            — Route Handlers that proxy to the backend,
                              forwarding the httpOnly JWT cookie as a Bearer
                              token. This is the only thing that talks to
@@ -173,7 +177,9 @@ Next.js app (Vercel)
                           ├─ /reports/*   — save/list generated PDF snapshots
                           ├─ /feedback/*  — submit, list, resolve, reply
                           ├─ /admin/*     — user list, role changes, stats
-                          ├─ /detect      — ML stub (503 today)
+                          ├─ /detect      — fetches a real Sentinel-1 tile, runs the
+                          │                 classical detector, may create an incident
+                          ├─ /satellite/* — Sentinel-1 overview map and pass list
                           └─ /health
                                 │
                                 ▼
@@ -186,12 +192,13 @@ Next.js app (Vercel)
 Pelagos/
 ├── frontend/                       # Next.js app (deployed to Vercel)
 │   ├── public/                     # Static assets, textures, imagery
+│   │   └── cases/                  # Real Sentinel-1 chips of the documented cases
+│   ├── styles/                     # Global and page CSS
 │   ├── app/
 │   │   ├── page.tsx                    # Public landing page
 │   │   ├── login/ register/            # Auth pages
 │   │   ├── forgot-password/ reset-password/
-│   │   ├── dashboard/ incidents/ vessels/ ai-analysis/ response/ reports/
-│   │   ├── account/ admin/
+│   │   ├── dashboard/ detections/ incidents/ reports/ settings/ admin/
 │   │   └── api/                        # Route Handlers (proxy to the backend)
 │   │       ├── auth/{login,register,logout,demo,forgot-password,reset-password}/
 │   │       ├── incidents/ incidents/[id]/ incidents/[id]/decision/
@@ -200,9 +207,10 @@ Pelagos/
 │   │       ├── admin/{stats,users,users/[id]/role}/
 │   │       └── detect/                 # Proxies the "check for new imagery" scan to the backend
 │   ├── components/
-│   │   ├── AppShell.tsx                # Auth gate + header/sidebar + loading state
-│   │   ├── MapPanel.tsx                # Leaflet map (markers, slick polygons, source pin)
-│   │   ├── landing/LandingPage.tsx
+│   │   ├── layout/                     # AppShell, Header, Sidebar, Brand
+│   │   ├── map/MapPanel.tsx            # Leaflet map (markers, slick polygons, source pin)
+│   │   ├── detections/                 # Detections map and real radar view
+│   │   ├── landing/
 │   │   ├── auth/AuthForm.tsx
 │   │   ├── incidents/                  # Detail panel, manual-report form, charts
 │   │   └── ui/                         # Shared primitives (DetailPanel, StatCard, …)
@@ -210,9 +218,11 @@ Pelagos/
 │   │   ├── auth.ts                     # Client auth helpers (role checks, login/register/…)
 │   │   ├── incident-store.tsx          # Shared React context — incidents, decisions, live sim
 │   │   ├── spill-physics.ts            # Drift/source-back-calculation, sorbent math
-│   │   ├── useSpillSourceEstimate.ts   # Hook wrapping weather + spill-physics
+│   │   ├── hooks/                      # useLanguage, usePasses, useSpillSourceEstimate
+│   │   ├── detections/                 # cases.json (from backend/scripts/build_cases.py) + types
+│   │   ├── vessels.ts caspian-context.ts incident-metrics.ts format.ts
+│   │   ├── reports.ts pdf.ts           # PDF/CSV exports (spill report with sign-off)
 │   │   ├── weather.ts                  # Open-Meteo wind/sea-state client
-│   │   ├── mock-data.ts                # Still-mock domain data (vessels, risk zones, activity)
 │   │   ├── types.ts                    # Shared domain types
 │   │   ├── data/caspian_coast.json     # Copy of backend/app/data/caspian_coast.json — keep identical
 │   │   ├── server/backend.ts           # Server-only helper: backend URL + auth-header forwarding
@@ -232,9 +242,14 @@ Pelagos/
     │   ├── deps.py                 # get_current_user / require_operator / require_admin
     │   ├── rate_limit.py           # In-memory login rate limiter
     │   ├── email_util.py           # SMTP sender + bilingual email templates
-    │   ├── seed.py                 # Seeds 2 demo incidents
+    │   ├── satellite.py            # Sentinel-1 from Microsoft Planetary Computer (no key)
+    │   ├── spill_detect.py         # Classical dark-slick detector
+    │   ├── seed.py                 # Seeds 2 example incidents
     │   └── routers/
-    │       ├── auth.py incidents.py reports.py feedback.py admin.py detect.py
+    │       ├── auth.py incidents.py reports.py feedback.py admin.py detect.py satellite.py
+    ├── scripts/
+    │   ├── build_cases.py          # Fetches real chips of the documented cases + runs the detector
+    │   └── seed_real_cases.py      # Adds the Caspian cases to the incident queue
     ├── vercel.json                 # Vercel Function settings (timeout, excluded files)
     ├── ML_INTEGRATION.md           # Contract + recommendations for the ML teammate
     └── requirements.txt
@@ -378,15 +393,36 @@ Vercel projects:
 To ship a change, merge it into the production branch. Each Vercel project
 rebuilds when files under its own Root Directory change.
 
+## Real demo cases
+
+The Detections page and the two seeded incidents are built from real
+Sentinel-1 scenes of documented events, not simulated data:
+`backend/scripts/build_cases.py` asks Microsoft Planetary Computer for the
+pass of the stated day, saves the radar chip to `frontend/public/cases/`,
+runs the app's own detector on it and writes
+`frontend/lib/detections/cases.json`. Current cases: Oil Rocks (2023),
+Gunashli platform no. 10 (2015), the Ulysse / CSL Virginia collision off
+Corsica (2018) and the Kuwait coast spill (2017). Two more chips (Cheleken
+seep, Kuryk–Baku route) are kept in the JSON but not shown, because the
+detector found no outline there.
+
+- The detector outlines the largest oil-like dark region in the chip, so its
+  area can be far below the published area of a slick that fills the scene.
+  The UI shows both and labels which is which.
+- `python -m scripts.seed_real_cases` adds the Caspian cases to the incident
+  queue (idempotent; uses `DATABASE_URL`).
+- Imagery credit: "Contains modified Copernicus Sentinel data [year],
+  processed by Microsoft Planetary Computer" (RTC data, CC BY 4.0).
+
 ## What's still mock
 
-- **Vessels, risk zones, and the activity feed** are deterministic mock data
-  (`lib/mock-data.ts`) — no live AIS feed is integrated. Flagged as
-  out-of-scope for the current backend unless a specific need comes up.
-- **Satellite imagery in the detail panel** only exists for incidents created
-  by `POST /detect`: the backend stores the Sentinel-1 tile and a copy with
-  the detected bounding box drawn on it. Manual reports and seeded incidents
-  have no imagery and say so.
+- **Vessel positions and risk zones** are deterministic demo data
+  (`lib/vessels.ts`, `lib/caspian-context.ts`) unless an AISStream key is
+  set — flagged as out-of-scope for the current backend.
+- **Satellite imagery in the incident detail panel** exists for incidents
+  created by `POST /detect` and for the seeded documented cases. Manual
+  reports and the two example incidents from `app/seed.py` have no imagery
+  and say so.
 - **Landing-page detection numbers** (area, confidence) are illustrative and
   labelled as such; the imagery behind them is real archive data that is not
   from the Caspian.

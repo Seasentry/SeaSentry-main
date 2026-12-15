@@ -13,3 +13,7 @@
 # editor / IDE settings
 .idea/
 .vscode/
+
+# Local research working notes (the final report is in docs/)
+research_notes/
+reports/

@@ -93,3 +93,27 @@ Yuxarıdakı "Prioritet tapıntılar" siyahısı köhnə kod üzərində yazıl�
 Yoxlanılmayıb, açıq qalır: `backend/app/routers/incidents.py` AI accuracy tərifi, `backend/app/routers/detect.py` minimum blob sahəsi ilə HIGH risk həddinin əlaqəsi, hesabatlarda PDF-in yenidən yaradılması.
 
 Bu tarixdən sonra əlavə olunanlar: kinematik landing hekayəsi (real NASA/DLR/Copernicus təsvirləri, mənbələr `public/story/CREDITS.md`-də), xəritədə peyk və gündəlik MODIS fon xəritələri, hadisə panelində SAR orijinal/overlay müqayisə sürgüsü.
+
+---
+
+## Yeniləmə — 2026-12-15
+
+Yuxarıdakı audit tarixi qeyddir və dəyişdirilməyib. Bundan sonra dəyişənlər:
+
+- **Peyk mənbəyi:** `backend/app/satellite.py` artıq Copernicus Sentinel Hub əvəzinə
+  Microsoft Planetary Computer-in `sentinel-1-rtc` kolleksiyasından oxuyur. Açar və ya
+  qeydiyyat tələb olunmur. Tədqiqat: `docs/Peyk API ləkələr və BP şablonu.md`.
+  Açıq risk: Microsoft açar tələbini yenidən tətbiq edə bilər (`PLANETARY_COMPUTER_KEY`
+  üçün yer ayrılıb). RTC gamma0 dəniz üzərində sigma0-dan təxminən 0,6–1,6 dB yüksək
+  oxunur; detektorun mütləq dB hədləri sigma0 üzərində qurulub.
+- **Real demo halları:** `/detections` və `app/seed.py` simulyasiya olunmuş ləkələr əvəzinə
+  `backend/scripts/build_cases.py` ilə real Sentinel-1 səhnələrindən qurulur. Neft Daşları
+  (2023), Gunashli 10 saylı platforma (2015), Korsika toqquşması (2018), Küveyt sahili (2017).
+  Detektor yalnız ən böyük neftəbənzər sahəni konturlayır, buna görə sahəsi dərc olunmuş
+  ləkədən kiçik ola bilər. İnterfeys hər iki dəyəri ayrı göstərir.
+- **PDF hesabat:** hadisə hesabatı ilkin sızma hesabatı strukturundadır (sənəd nəzarəti,
+  ilkin hesabat, bildiriş xülasəsi, təklif olunan səviyyə, sübut, sürüklənmə, resurslar,
+  əllə doldurulacaq sahələr, imza). Yalnız struktur və sahələr götürülüb; üçüncü tərəfin
+  adı, loqosu, rəngi və mətni istifadə olunmayıb.
+- **Quruluş:** `/vessels`, `/ai-analysis`, `/response`, `/account` səhifələri
+  yönləndirmədir; `lib/mock-data.ts` bölünüb; CSS `frontend/styles/` altındadır.
