@@ -36,15 +36,28 @@ const MARGIN = 16;
 const WIDTH = 210 - MARGIN * 2;
 const BOTTOM = 280;
 
+export type FormCell = { label: string; value: string; priority?: boolean };
+
 export type PdfWriter = {
   doc: jsPDF;
   title: (text: string, subtitle?: string) => void;
-  heading: (text: string) => void;
+  /** `keepWith` reserves room after the heading so a block is not orphaned from it. */
+  heading: (text: string, keepWith?: number) => void;
   /** Label and value on one line, wrapping the value. */
   field: (label: string, value: string) => void;
   paragraph: (text: string, size?: number, muted?: boolean) => void;
   image: (base64Png: string, caption: string, sizeMm?: number) => void;
   gap: (mm: number) => void;
+  /** Filled title bar with a right-aligned reference. */
+  banner: (left: string, right: string) => void;
+  /** Boxed grid of label/value cells (document control). */
+  docControl: (cells: [string, string][]) => void;
+  /** Two-column form row; `priority` cells carry a marker: fill these first. */
+  formRow: (left: FormCell, right?: FormCell) => void;
+  /** A labelled empty line for a person to complete by hand. */
+  blank: (label: string, lines?: number) => void;
+  /** Signature blocks side by side: one column per role. */
+  signoff: (roles: string[], fields: string[]) => void;
   save: (fileName: string, footer: string) => void;
 };
 
@@ -91,8 +104,8 @@ export async function createPdf(): Promise<PdfWriter> {
       doc.line(MARGIN, y, MARGIN + WIDTH, y);
       y += 7;
     },
-    heading: (value) => {
-      ensure(16);
+    heading: (value, keepWith = 0) => {
+      ensure(16 + keepWith);
       y += 3;
       text(value, 13, true, [8, 127, 122]);
       y += 1.5;
@@ -129,6 +142,94 @@ export async function createPdf(): Promise<PdfWriter> {
       }
     },
     gap: (mm) => { y += mm; },
+    banner: (left, right) => {
+      ensure(14);
+      doc.setFillColor(8, 127, 122);
+      doc.rect(MARGIN, y - 5, WIDTH, 11, "F");
+      doc.setFont(FONT, "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(255, 255, 255);
+      doc.text(left, MARGIN + 3, y + 2);
+      doc.setFont(FONT, "normal");
+      doc.setFontSize(9);
+      doc.text(right, MARGIN + WIDTH - 3, y + 2, { align: "right" });
+      y += 12;
+    },
+    docControl: (cells) => {
+      const colW = WIDTH / 2;
+      const rowsNeeded = Math.ceil(cells.length / 2);
+      ensure(rowsNeeded * 11 + 4);
+      doc.setDrawColor(190, 208, 216);
+      doc.rect(MARGIN, y - 4, WIDTH, rowsNeeded * 11 + 1);
+      cells.forEach(([label, value], i) => {
+        const x = MARGIN + (i % 2) * colW + 3;
+        const top = y + Math.floor(i / 2) * 11;
+        doc.setFont(FONT, "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(82, 103, 120);
+        doc.text(label.toUpperCase(), x, top);
+        doc.setFont(FONT, "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(22, 49, 71);
+        doc.text((doc.splitTextToSize(value || "—", colW - 6) as string[])[0], x, top + 4.5);
+      });
+      y += rowsNeeded * 11 + 3;
+    },
+    formRow: (left, right) => {
+      const colW = WIDTH / 2 - 2;
+      const measure = (cell?: FormCell) => (cell ? (doc.splitTextToSize(cell.value || "—", colW - 4) as string[]).length : 0);
+      const lines = Math.max(measure(left), measure(right), 1);
+      const height = 6 + lines * 4.6;
+      ensure(height + 1);
+      [left, right].forEach((cell, i) => {
+        if (!cell) return;
+        const x = MARGIN + i * (colW + 4);
+        doc.setFont(FONT, "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(82, 103, 120);
+        doc.text(`${cell.priority ? "* " : ""}${cell.label}`.toUpperCase(), x + 2, y);
+        doc.setFont(FONT, "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(22, 49, 71);
+        (doc.splitTextToSize(cell.value || "—", colW - 4) as string[]).forEach((line, n) => doc.text(line, x + 2, y + 4.6 + n * 4.6));
+        doc.setDrawColor(214, 226, 232);
+        doc.line(x, y + height - 3.2, x + colW, y + height - 3.2);
+      });
+      y += height;
+    },
+    blank: (label, lines = 1) => {
+      const height = 5 + lines * 6.5;
+      ensure(height);
+      doc.setFont(FONT, "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(82, 103, 120);
+      doc.text(label, MARGIN, y);
+      doc.setDrawColor(190, 208, 216);
+      for (let n = 1; n <= lines; n++) doc.line(MARGIN, y + n * 6.5, MARGIN + WIDTH, y + n * 6.5);
+      y += height;
+    },
+    signoff: (roles, fields) => {
+      const colW = WIDTH / roles.length;
+      const height = 10 + fields.length * 9;
+      ensure(height + 4);
+      roles.forEach((role, i) => {
+        const x = MARGIN + i * colW;
+        doc.setFont(FONT, "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(8, 127, 122);
+        doc.text(role, x, y);
+        fields.forEach((field, n) => {
+          const lineY = y + 9 + n * 9;
+          doc.setDrawColor(150, 172, 184);
+          doc.line(x, lineY, x + colW - 5, lineY);
+          doc.setFont(FONT, "normal");
+          doc.setFontSize(7.5);
+          doc.setTextColor(82, 103, 120);
+          doc.text(field, x, lineY + 3.2);
+        });
+      });
+      y += height + 2;
+    },
     save: (fileName, footer) => {
       const pages = doc.getNumberOfPages();
       for (let p = 1; p <= pages; p++) {

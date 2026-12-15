@@ -220,7 +220,7 @@ export type AiImpact = {
  * rule of thumb for a rough volume estimate from surface area alone (real
  * thickness varies enormously by oil type/weathering; this is a documented
  * simplification, not a measurement). */
-const OIL_FILM_THICKNESS_M = 0.0001;
+export const OIL_FILM_THICKNESS_M = 0.0001;
 const M3_PER_BBL = 0.159;
 
 export function deriveAiImpact(incident: Incident, wind: WindContext | null): AiImpact {
