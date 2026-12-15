@@ -18,11 +18,15 @@ export type Evidence = {
   attribution: string;
 };
 
-/** Satellite pictures around an incident, or null when the backend cannot supply any. */
+const EVIDENCE_TIMEOUT_MS = 25_000;
+
+/** Satellite pictures around an incident, or null when the backend cannot supply any in time. */
 export async function fetchEvidence(incident: Incident): Promise<Evidence | null> {
   try {
     const query = new URLSearchParams({ lat: String(incident.lat), lng: String(incident.lng), time: incident.timestamp });
-    const res = await fetch(`/api/satellite/evidence?${query}`);
+    // The satellite services can be slow or stuck; after this long the report is built without the pictures
+    // and says so, rather than leaving the person waiting with no file.
+    const res = await fetch(`/api/satellite/evidence?${query}`, { signal: AbortSignal.timeout(EVIDENCE_TIMEOUT_MS) });
     if (!res.ok) return null;
     return (await res.json()) as Evidence;
   } catch {

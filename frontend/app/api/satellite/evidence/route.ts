@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   if (half && Number.isFinite(Number(half))) query.set("half", half);
   let res: Response;
   try {
-    res = await fetch(`${backend}/satellite/evidence?${query}`, { headers, cache: "no-store", signal: AbortSignal.timeout(120_000) });
+    res = await fetch(`${backend}/satellite/evidence?${query}`, { headers, cache: "no-store", signal: AbortSignal.timeout(40_000) });
   } catch {
     return NextResponse.json({ error: "Could not reach the backend." }, { status: 502 });
   }

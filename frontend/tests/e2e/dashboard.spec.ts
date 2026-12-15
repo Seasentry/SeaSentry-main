@@ -116,6 +116,18 @@ test.describe("incident decisions", () => {
     expect(decisions).toEqual(["confirm", "mark_cleaning", "resolve"]);
   });
 
+  test("the incident PDF still downloads when the satellite pictures never arrive", async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await authenticate(context);
+    await mockWorkspace(page);
+    await page.route("**/api/satellite/evidence**", async () => { await new Promise((r) => setTimeout(r, 60_000)).catch(() => {}); });
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: /sangachal coastal observation/i }).click();
+    const download = page.waitForEvent("download", { timeout: 50_000 });
+    await page.getByRole("button", { name: "Create report" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^seasentry-incident-101-.*\.pdf$/);
+  });
+
   test("reject is offered as a destructive choice and ends the stepper", async ({ page, context }) => {
     await authenticate(context);
     await mockWorkspace(page);
