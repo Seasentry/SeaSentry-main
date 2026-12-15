@@ -10,10 +10,12 @@ import type { Incident, PolygonGeometry } from "@/lib/types";
 type Coast = { coordinates: [number, number][] };
 let coastPromise: Promise<[number, number][]> | null = null;
 
-/** The Caspian ring from Natural Earth 1:10m (the same file the backend's land
- * mask uses, backend/app/data/caspian_coast.json), loaded on first use. */
+/** The Caspian ring from Natural Earth 1:10m, loaded on first use.
+ * lib/data/caspian_coast.json is a copy of backend/app/data/caspian_coast.json
+ * (the backend's land mask) so the frontend builds on its own; keep the two
+ * files identical. */
 export function loadCoastline() {
-  coastPromise ??= import("@/backend/app/data/caspian_coast.json").then((m) => (m.default as unknown as Coast).coordinates);
+  coastPromise ??= import("@/lib/data/caspian_coast.json").then((m) => (m.default as unknown as Coast).coordinates);
   return coastPromise;
 }
 

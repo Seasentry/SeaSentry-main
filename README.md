@@ -193,37 +193,43 @@ showing up live, check whether the fork has been synced.
 
 ```text
 Pelagos/
-├── app/
-│   ├── page.tsx                    # Public landing page
-│   ├── login/ register/            # Auth pages
-│   ├── forgot-password/ reset-password/
-│   ├── dashboard/ incidents/ vessels/ ai-analysis/ response/ reports/
-│   ├── account/ admin/
-│   └── api/                        # Route Handlers (proxy to the backend)
-│       ├── auth/{login,register,logout,demo,forgot-password,reset-password}/
-│       ├── incidents/ incidents/[id]/ incidents/[id]/decision/
-│       ├── reports/
-│       ├── feedback/ feedback/[id]/ feedback/[id]/reply/
-│       ├── admin/{stats,users,users/[id]/role}/
-│       └── detect/                 # Proxies the "check for new imagery" scan to the backend
-├── components/
-│   ├── AppShell.tsx                # Auth gate + header/sidebar + loading state
-│   ├── MapPanel.tsx                # Leaflet map (markers, slick polygons, source pin)
-│   ├── landing/LandingPage.tsx
-│   ├── auth/AuthForm.tsx
-│   ├── incidents/                  # Detail panel, manual-report form, charts
-│   └── ui/                         # Shared primitives (DetailPanel, StatCard, …)
-├── lib/
-│   ├── auth.ts                     # Client auth helpers (role checks, login/register/…)
-│   ├── incident-store.tsx          # Shared React context — incidents, decisions, live sim
-│   ├── spill-physics.ts            # Drift/source-back-calculation, sorbent math
-│   ├── useSpillSourceEstimate.ts   # Hook wrapping weather + spill-physics
-│   ├── weather.ts                  # Open-Meteo wind/sea-state client
-│   ├── mock-data.ts                # Still-mock domain data (vessels, risk zones, activity)
-│   ├── types.ts                    # Shared domain types
-│   ├── server/backend.ts           # Server-only helper: backend URL + auth-header forwarding
-│   └── nav.ts
-├── proxy.ts                        # Route guard (formerly middleware.ts)
+├── frontend/                       # Next.js app (deployed to Vercel)
+│   ├── public/                     # Static assets, textures, imagery
+│   ├── app/
+│   │   ├── page.tsx                    # Public landing page
+│   │   ├── login/ register/            # Auth pages
+│   │   ├── forgot-password/ reset-password/
+│   │   ├── dashboard/ incidents/ vessels/ ai-analysis/ response/ reports/
+│   │   ├── account/ admin/
+│   │   └── api/                        # Route Handlers (proxy to the backend)
+│   │       ├── auth/{login,register,logout,demo,forgot-password,reset-password}/
+│   │       ├── incidents/ incidents/[id]/ incidents/[id]/decision/
+│   │       ├── reports/
+│   │       ├── feedback/ feedback/[id]/ feedback/[id]/reply/
+│   │       ├── admin/{stats,users,users/[id]/role}/
+│   │       └── detect/                 # Proxies the "check for new imagery" scan to the backend
+│   ├── components/
+│   │   ├── AppShell.tsx                # Auth gate + header/sidebar + loading state
+│   │   ├── MapPanel.tsx                # Leaflet map (markers, slick polygons, source pin)
+│   │   ├── landing/LandingPage.tsx
+│   │   ├── auth/AuthForm.tsx
+│   │   ├── incidents/                  # Detail panel, manual-report form, charts
+│   │   └── ui/                         # Shared primitives (DetailPanel, StatCard, …)
+│   ├── lib/
+│   │   ├── auth.ts                     # Client auth helpers (role checks, login/register/…)
+│   │   ├── incident-store.tsx          # Shared React context — incidents, decisions, live sim
+│   │   ├── spill-physics.ts            # Drift/source-back-calculation, sorbent math
+│   │   ├── useSpillSourceEstimate.ts   # Hook wrapping weather + spill-physics
+│   │   ├── weather.ts                  # Open-Meteo wind/sea-state client
+│   │   ├── mock-data.ts                # Still-mock domain data (vessels, risk zones, activity)
+│   │   ├── types.ts                    # Shared domain types
+│   │   ├── data/caspian_coast.json     # Copy of backend/app/data/caspian_coast.json — keep identical
+│   │   ├── server/backend.ts           # Server-only helper: backend URL + auth-header forwarding
+│   │   └── nav.ts
+│   ├── proxy.ts                    # Route guard (formerly middleware.ts)
+│   ├── tests/e2e/                  # Playwright end-to-end tests
+│   └── package.json, next.config.ts, tsconfig.json, …
+├── docs/                           # Project notes
 └── backend/
     ├── app/
     │   ├── main.py                 # FastAPI app, CORS, router registration
@@ -283,6 +289,7 @@ with "Backend not configured".
 ### Frontend
 
 ```bash
+cd frontend
 npm install
 cp .env.example .env.local
 # set BACKEND_URL=http://localhost:8000 in .env.local
@@ -307,7 +314,7 @@ panics on this project's PostCSS setup).
 
 ## Environment variables
 
-### Frontend (`.env.local`)
+### Frontend (`frontend/.env.local`)
 
 | Variable | Required | Notes |
 | --- | --- | --- |
@@ -364,7 +371,8 @@ tables.
 
 ## Deployment
 
-- **Frontend:** Vercel, auto-deploying `arizazadli20/Pelagos:main`.
+- **Frontend:** Vercel, auto-deploying `arizazadli20/Pelagos:main`, with the
+  project's **Root Directory** set to `frontend`.
 - **Backend:** Render, via the Blueprint at `backend/render.yaml`, deploying
   `Kanan-peoiks/Pelagos:main` (see the sync note in
   [Architecture](#architecture)). Free tier — the service spins down after

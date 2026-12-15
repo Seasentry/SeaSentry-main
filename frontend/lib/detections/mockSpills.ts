@@ -15,7 +15,7 @@
 // company, and a source type is a category, not an attribution.
 // ============================================================
 
-import coast from "@/backend/app/data/caspian_coast.json";
+import coast from "@/lib/data/caspian_coast.json";
 
 export type SourceType = "platform" | "pipeline" | "vessel" | "natural_seep" | "unknown";
 export type DetectionStatus = "new" | "verified" | "responding" | "closed" | "rejected";
