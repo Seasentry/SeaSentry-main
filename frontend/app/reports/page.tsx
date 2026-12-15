@@ -96,7 +96,7 @@ function ReportsContent() {
     setExporting("pdf");
     setExportError(false);
     try {
-      await downloadOverviewPdf(report, risk, historyRows, t, lang);
+      await downloadOverviewPdf(report, risk, historyRows, incidents, t, lang);
     } catch {
       setExportError(true);
     } finally {

@@ -275,8 +275,16 @@ export async function downloadScanPdf(scan: ScanLog, place: string | null, linke
 
 type RiskCounts = Record<"HIGH" | "MEDIUM" | "LOW", number>;
 
-export async function downloadOverviewPdf(report: ReportSummary, risk: RiskCounts, history: SavedReport[], t: Translations, lang: Language) {
+const OVERVIEW_EVIDENCE_LIMIT = 6;
+
+export async function downloadOverviewPdf(report: ReportSummary, risk: RiskCounts, history: SavedReport[], incidents: Incident[], t: Translations, lang: Language) {
   const r = t.reports;
+  const f = t.pdf.form;
+  const d = t.incidentDetail;
+  // Newest first; the pictures are fetched in parallel and each falls back to the stored tile.
+  const listed = [...incidents].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  const shown = listed.slice(0, OVERVIEW_EVIDENCE_LIMIT);
+  const evidences = await Promise.all(shown.map((i) => fetchEvidence(i)));
   const pdf = await createPdf();
   pdf.title(t.pdf.overviewTitle, t.pdf.generated(fullTime(new Date().toISOString(), lang)));
   pdf.heading(t.pdf.sectionSummary);
@@ -294,6 +302,27 @@ export async function downloadOverviewPdf(report: ReportSummary, risk: RiskCount
   pdf.heading(r.reportHistory);
   if (!history.length) pdf.paragraph(r.noReportsYet, 9, true);
   history.forEach((h) => pdf.field(`${h.incidentDisplayId}`, `${h.incidentTitle} · $${h.estimatedCostUsd.toLocaleString("en-US")} (${t.incidentDetail.estimateTag}) · ${h.generatedBy} · ${when(h.generatedAt, lang)}`));
+
+  if (listed.length) {
+    pdf.heading(f.registerTitle);
+    pdf.table(f.registerCols, listed.map((i, n) => [String(n + 1), `${i.displayId} ${i.title || i.location}`, `${utc(i.timestamp)}`, tileArea(i.areaM2), t.risk[i.risk], t.status[i.status]]), [10, 70, 36, 24, 20, 30]);
+    pdf.pageBreak();
+    pdf.heading(f.evidenceTitle);
+    for (let n = 0; n < shown.length; n++) {
+      const incident = shown[n];
+      const evidence = evidences[n];
+      pdf.heading(`${incident.displayId} · ${incident.title || incident.location}`, 95);
+      pdf.paragraph(`${incident.location} · ${incident.lat.toFixed(4)}°N, ${incident.lng.toFixed(4)}°E · ${fullTime(incident.timestamp, lang)} · ${tileArea(incident.areaM2)} · ${t.risk[incident.risk]}`, 9, true);
+      const sarUrl = evidence?.sar ? await annotateSar(evidence, incident).catch(() => null) : null;
+      const opticalUrl = evidence?.optical ? await annotateOptical(evidence, incident).catch(() => null) : null;
+      const storedOverlay = incident.sarOverlayBase64 ? `data:image/png;base64,${incident.sarOverlayBase64}` : null;
+      const sarFigure = evidence?.sar && sarUrl ? { dataUrl: sarUrl, caption: f.sarCaption(evidence.sar.platform), detail: f.sarDetail(`${fullTime(evidence.sar.acquired, lang)} / ${utc(evidence.sar.acquired)}`, evidence.sar.scenes[0] ?? "—", evidence.sar.polarization ?? "VV") } : storedOverlay ? { dataUrl: storedOverlay, caption: f.storedOverlay } : null;
+      const opticalFigure = evidence?.optical && opticalUrl ? { dataUrl: opticalUrl, caption: f.opticalCaption(evidence.optical.platform), detail: f.opticalDetail(`${fullTime(evidence.optical.acquired, lang)} / ${utc(evidence.optical.acquired)}`, evidence.optical.cloudCover ?? 0, evidence.optical.scenes[0] ?? "—") } : null;
+      pdf.figurePair(sarFigure, opticalFigure, f.sarMissing(evidence?.sarError ?? d.noImagery), f.opticalMissing(evidence?.opticalError ?? d.noImagery));
+      if (incident.aiSummary) pdf.paragraph(incident.aiSummary, 9);
+    }
+    if (listed.length > shown.length) pdf.paragraph(`+${listed.length - shown.length}`, 8.5, true);
+  }
   pdf.save(`seasentry-overview-${stamp()}.pdf`, t.pdf.footer);
 }
 

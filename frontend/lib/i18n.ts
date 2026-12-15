@@ -76,6 +76,9 @@ export const translations = {
       form: {
         banner: "Initial spill report",
         sectionSummary: "1. Summary",
+        registerTitle: "Incident register",
+        evidenceTitle: "Satellite evidence by incident",
+        registerCols: ["No.", "Incident", "Detected (UTC)", "Area", "Risk", "Status"],
         tileRisk: "Risk",
         tileArea: "Area",
         tileVolume: "Est. volume",
@@ -1231,6 +1234,9 @@ export const translations = {
       form: {
         banner: "İlkin sızma hesabatı",
         sectionSummary: "1. Xülasə",
+        registerTitle: "Hadisələr reyestri",
+        evidenceTitle: "Hadisələr üzrə peyk sübutu",
+        registerCols: ["№", "Hadisə", "Aşkarlanma (UTC)", "Sahə", "Risk", "Status"],
         tileRisk: "Risk",
         tileArea: "Sahə",
         tileVolume: "Təxmini həcm",
