@@ -2,14 +2,13 @@
 
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Clock3, FlaskConical, Layers3, MapPin, RotateCcw, SearchX, SlidersHorizontal, ShieldCheck, Sigma, Target } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, Layers3, MapPin, RotateCcw, SearchX, SlidersHorizontal, ShieldCheck, Sigma, Target } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import DataState from "@/components/ui/DataState";
 import SarView from "@/components/detections/SarView";
 import DetectionsMap, { type DetectionsMapHandle } from "@/components/detections/DetectionsMap";
 import Button from "@/components/ui/Button";
-import { DETECTION_STATUSES, HIGH_CONFIDENCE, MOCK_SPILLS, REGIONS, SOURCE_TYPES, STATUS_COLOR, type DetectionStatus, type SourceType, type SpillDetection } from "@/lib/detections/mockSpills";
-import { sceneExtentKm, SAR_SIZE } from "@/lib/detections/sar";
+import { CASES, DETECTION_STATUSES, EARLIEST_DAY, HIGH_CONFIDENCE, MIN_CONFIDENCE, REGIONS, SOURCE_TYPES, STATUS_COLOR, type DetectionStatus, type SourceType, type SpillDetection } from "@/lib/detections/cases";
 import { DETECTION_STRINGS, type DetectionStrings } from "@/lib/detections/strings";
 import { useLanguage } from "@/lib/hooks/useLanguage";
 import { formatWorkspaceTime, setWorkspaceQuery } from "@/lib/workspace-url";
@@ -24,13 +23,12 @@ export default function DetectionsPage() {
   );
 }
 
-const DAY_MS = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const fmtArea = (km2: number) => `${km2 < 1 ? km2.toFixed(2) : km2.toFixed(1)} km²`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 type Filters = { from: string; to: string; region: string; source: SourceType | "all"; minConfidence: number; statuses: DetectionStatus[] };
-const defaultFilters = (): Filters => ({ from: isoDay(Date.now() - 30 * DAY_MS), to: isoDay(Date.now()), region: "all", source: "all", minConfidence: 0.5, statuses: [...DETECTION_STATUSES] });
+const defaultFilters = (): Filters => ({ from: EARLIEST_DAY, to: isoDay(Date.now()), region: "all", source: "all", minConfidence: MIN_CONFIDENCE, statuses: [...DETECTION_STATUSES] });
 
 function matches(d: SpillDetection, f: Filters) {
   const t = Date.parse(d.detectedAt);
@@ -44,6 +42,8 @@ function matches(d: SpillDetection, f: Filters) {
 function relative(iso: string, lang: "en" | "az") {
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
   const h = Math.round((Date.now() - Date.parse(iso)) / 3_600_000);
+  // Documented events are archive scenes: past two months a date reads better than "1,290 days ago".
+  if (h > 24 * 60) return new Intl.DateTimeFormat(lang, { year: "numeric", month: "short", day: "numeric" }).format(Date.parse(iso));
   return h < 48 ? rtf.format(-h, "hour") : rtf.format(-Math.round(h / 24), "day");
 }
 
@@ -73,8 +73,8 @@ function DetectionsContent() {
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get("detection"));
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }));
 
-  const rows = useMemo(() => MOCK_SPILLS.filter((d) => matches(d, filters)).sort((a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt)), [filters]);
-  const selected = selectedId ? MOCK_SPILLS.find((d) => d.id === selectedId) ?? null : null;
+  const rows = useMemo(() => CASES.filter((d) => matches(d, filters)).sort((a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt)), [filters]);
+  const selected = selectedId ? CASES.find((d) => d.id === selectedId) ?? null : null;
 
   // Header stats follow the filters; rejected look-alikes are counted apart from slicks.
   const stats = useMemo(() => {
@@ -111,7 +111,7 @@ function DetectionsContent() {
 
       <div className="status-row">
         <div className="kpis" role="group" aria-label={lang === "az" ? "Xülasə" : "Summary"}>
-          <Kpi index={0} label={s.kpiTotal} hint={s.kpiTotalHint(stats.rejected)} value={String(stats.total)} icon={Layers3} />
+          <Kpi index={0} label={s.kpiTotal} hint={s.kpiTotalHint()} value={String(stats.total)} icon={Layers3} />
           <Kpi index={1} label={s.kpiArea} hint={s.kpiAreaHint} value={stats.area.toFixed(1)} icon={Sigma} />
           <Kpi index={2} label={s.kpiHigh} hint={s.kpiHighHint(Math.round(HIGH_CONFIDENCE * 100))} value={String(stats.high)} icon={ShieldCheck} />
           <Kpi index={3} label={s.kpiHotspot} hint={stats.hotspot ? s.kpiHotspotHint(stats.hotspot.count) : s.none} value={stats.hotspot?.region ?? s.none} icon={Target} text />
@@ -139,7 +139,7 @@ function DetectionsContent() {
         {/* Explicit for/id: <output> is itself labelable, so a wrapping label would name it instead of the slider. */}
         <label className="det-field det-field--range" htmlFor="det-min-confidence">
           <span>{s.minConfidence} <output htmlFor="det-min-confidence">{pct(filters.minConfidence)}</output></span>
-          <input id="det-min-confidence" type="range" name="min-confidence" aria-valuetext={pct(filters.minConfidence)} min={0.5} max={0.95} step={0.05} value={filters.minConfidence} onChange={(e) => set("minConfidence", Number(e.target.value))} />
+          <input id="det-min-confidence" type="range" name="min-confidence" aria-valuetext={pct(filters.minConfidence)} min={MIN_CONFIDENCE} max={0.95} step={0.05} value={filters.minConfidence} onChange={(e) => set("minConfidence", Number(e.target.value))} />
         </label>
         <fieldset className="det-field det-statuses">
           <legend>{s.status}</legend>
@@ -157,7 +157,7 @@ function DetectionsContent() {
       <div className="map-page-main">
         <section className="map-page-map" aria-label={s.mapLabel}>
           <DetectionsMap ref={mapRef} detections={rows} selectedId={selected?.id ?? null} hoveredId={hoveredId} onSelect={select} labels={mapLabels} label={s.mapLabel} />
-          <span className="demo-badge demo-badge--map"><FlaskConical size={13} aria-hidden="true" />{s.demoBadge}</span>
+          <span className="demo-badge demo-badge--real demo-badge--map"><ShieldCheck size={13} aria-hidden="true" />{s.demoBadge}</span>
           <ul className="map-legend det-legend" aria-label={s.legendStatus}>
             <li>{DETECTION_STATUSES.map((st) => <span key={st}><i className="lg-swatch" style={{ background: STATUS_COLOR[st] }} />{s.status_[st]}</span>)}</li>
             <li><span><i className="det-opacity-ramp" />{s.legendOpacity}</span></li>
@@ -185,9 +185,9 @@ function DetectionsContent() {
                       <li key={d.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
                         <button type="button" className={`incident-row det-row${d.status === "closed" || d.status === "rejected" ? " incident-row--closed" : ""}`} style={{ "--row-risk": STATUS_COLOR[d.status] } as React.CSSProperties}
                           onClick={() => select(d)} onMouseEnter={() => setHoveredId(d.id)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(d.id)} onBlur={() => setHoveredId(null)}>
-                          <span className="incident-row-dot" aria-hidden="true" style={{ opacity: 0.35 + 0.65 * ((d.confidence - 0.55) / 0.43) }} />
+                          <span className="incident-row-dot" aria-hidden="true" style={{ opacity: 0.45 + 0.55 * Math.min(1, Math.max(0, (d.confidence - MIN_CONFIDENCE) / 0.5)) }} />
                           <span className="incident-row-main">
-                            <span className="incident-row-line"><span className="incident-row-title">{d.region}</span><span className="incident-row-id">{d.id}</span></span>
+                            <span className="incident-row-line"><span className="incident-row-title">{d.name}</span><span className="incident-row-id">{d.id}</span></span>
                             <span className="incident-row-line incident-row-sub">
                               <Clock3 size={12} aria-hidden="true" /><time dateTime={d.detectedAt}>{relative(d.detectedAt, lang)}</time>
                               <span aria-hidden="true">·</span><span>{fmtArea(d.areaKm2)}</span>
@@ -211,13 +211,12 @@ function DetectionsContent() {
 }
 
 function Detail({ d, s, lang, onBack, onFly }: { d: SpillDetection; s: DetectionStrings; lang: "en" | "az"; onBack: () => void; onFly: () => void }) {
-  const extent = sceneExtentKm(d);
   return (
     <section className="side-section detail det-detail" aria-labelledby="det-detail-title">
       <header className={`detail-head det-detail-head det-detail-head--${d.status}`}>
         <button type="button" className="link-back" onClick={onBack}><ChevronLeft size={14} aria-hidden="true" />{s.back}</button>
-        <h2 id="det-detail-title">{d.region}</h2>
-        <div className="detail-sub"><span className="incident-row-id">{d.id}</span><StatusPill status={d.status} s={s} />{d.kind === "lookalike" && <span className="pill det-pill det-pill--rejected">{s.lookalike}</span>}</div>
+        <h2 id="det-detail-title">{d.name}</h2>
+        <div className="detail-sub"><span className="incident-row-id">{d.id}</span><StatusPill status={d.status} s={s} /></div>
       </header>
       <div className="side-scroll">
         <div className="detail-body">
@@ -225,7 +224,6 @@ function Detail({ d, s, lang, onBack, onFly }: { d: SpillDetection; s: Detection
             <h3 className="detail-h3">{s.sarTitle}</h3>
             <SarView key={d.id} detection={d} s={s} />
           </div>
-          {d.lookalikeReason && <p className="detail-viewonly">{s.lookalikeReason[d.lookalikeReason]}</p>}
           <div>
             <h3 className="detail-h3">{s.metadata}</h3>
             <dl className="facts">
@@ -233,13 +231,15 @@ function Detail({ d, s, lang, onBack, onFly }: { d: SpillDetection; s: Detection
               <div><dt>{s.confidence}</dt><dd>{pct(d.confidence)}</dd></div>
               <div><dt>{s.area}</dt><dd>{fmtArea(d.areaKm2)}</dd></div>
               <div><dt>{s.length}</dt><dd>{d.lengthKm.toFixed(1)} km</dd></div>
-              <div><dt>{s.wind}</dt><dd>{d.windSpeedMs.toFixed(1)} m/s</dd></div>
               <div><dt>{s.sourceGuess}</dt><dd>{s.source_[d.sourceType]}</dd></div>
+              <div><dt>{s.reported}</dt><dd>{d.documented.areaKm2} km²</dd></div>
               <div className="facts-wide"><dt>{s.position}</dt><dd>{d.lat.toFixed(4)}° N, {d.lon.toFixed(4)}° E</dd></div>
-              <div><dt>{s.scene}</dt><dd>{s.sceneValue(extent, (extent / SAR_SIZE) * 1000)}</dd></div>
+              <div className="facts-wide"><dt>{s.placement}</dt><dd>{d.locationNote}</dd></div>
+              <div className="facts-wide"><dt>{s.scene}</dt><dd className="det-scene-id">{d.scene.ids.join(", ")}</dd></div>
               <div><dt>{s.sensor}</dt><dd>{s.sensorValue}</dd></div>
             </dl>
           </div>
+          <p className="det-note"><strong>{d.documented.summary}</strong> {s.reportedSource}: {d.documented.source}.</p>
           <p className="det-note">{s.demoNote}</p>
           <div className="detail-actions">
             <Button onClick={onFly}><MapPin size={14} aria-hidden="true" />{s.flyTo}</Button>

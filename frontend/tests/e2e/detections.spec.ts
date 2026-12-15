@@ -9,47 +9,44 @@ test.describe("detections view", () => {
     await authenticate(context);
     await mockWorkspace(page);
     await page.goto("/detections");
-    await expect(rows(page)).toHaveCount(45);
+    await expect(rows(page)).toHaveCount(4);
   });
 
-  test("shows the demo badge, header stats and a newest-first list", async ({ page }) => {
-    await expect(page.locator(".demo-badge--map")).toHaveText(/demo data/i);
+  test("labels the data as real, with header stats and a newest-first list", async ({ page }) => {
+    await expect(page.locator(".demo-badge--map")).toHaveText(/real sentinel-1 data/i);
     const summary = page.getByRole("group", { name: "Summary" });
-    await expect(summary).toContainText("40");
-    await expect(summary).toContainText("5 look-alikes rejected");
-    await expect(summary).toContainText("Neft Daslari (Oil Rocks)");
+    await expect(summary).toContainText("Measured area");
 
     const times = await page.locator(".det-row time").evaluateAll((els) => els.map((el) => Date.parse(el.getAttribute("datetime") ?? "")));
     expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
-  test("filters by status, region and confidence", async ({ page }) => {
-    await page.getByRole("button", { name: "Rejected", pressed: true }).click();
-    await expect(rows(page)).toHaveCount(40);
-    await page.getByLabel("Region").selectOption("Baku Bay");
-    await expect(rows(page)).toHaveCount(3);
+  test("filters by region and confidence", async ({ page }) => {
+    await page.getByLabel("Region").selectOption("Absheron");
+    await expect(rows(page)).toHaveCount(2);
     await page.getByRole("button", { name: "Reset" }).click();
-    await expect(rows(page)).toHaveCount(45);
-    await page.getByRole("slider", { name: /min\. confidence/i }).fill("0.95");
-    await expect(page.locator(".det-field--range output")).toHaveText("95%");
-    const count = await rows(page).count();
-    expect(count).toBeLessThan(45);
+    await expect(rows(page)).toHaveCount(4);
+    await page.getByRole("slider", { name: /min\. confidence/i }).fill("0.7");
+    await expect(page.locator(".det-field--range output")).toHaveText("70%");
+    await expect(rows(page)).toHaveCount(1);
   });
 
-  test("opens the SAR view with mask toggle, scale bar and badge", async ({ page }) => {
+  test("opens the real radar image with outline toggle, scale bar, credit and scene id", async ({ page }) => {
     await rows(page).first().click();
-    await expect(page).toHaveURL(/detection=DET-/);
+    await expect(page).toHaveURL(/detection=/);
     const sar = page.locator(".sar-view");
-    await expect(sar.locator(".sar-frame")).toHaveAttribute("aria-busy", "false");
-    await expect(sar.locator(".demo-badge")).toBeVisible();
+    await expect(sar.locator("img.sar-canvas")).toBeVisible();
+    await expect(sar.locator(".demo-badge")).toContainText(/real sentinel-1/i);
     await expect(sar.locator(".sar-scale")).toContainText(/m|km/);
-    const mask = sar.locator(".sar-mask");
-    await expect(mask).toBeVisible();
-    await page.getByRole("switch", { name: /segmentation mask/i }).uncheck();
-    await expect(mask).toBeHidden();
+    await expect(sar.locator(".sar-credit")).toContainText("Contains modified Copernicus Sentinel data");
+    const outline = sar.locator(".sar-mask");
+    await expect(outline).toBeVisible();
+    await page.getByRole("switch", { name: /detector outline/i }).uncheck();
+    await expect(outline).toBeHidden();
     await expect(page.locator(".facts")).toContainText("Confidence");
+    await expect(page.locator(".facts")).toContainText("S1");
     await page.getByRole("button", { name: "All detections" }).click();
-    await expect(rows(page)).toHaveCount(45);
+    await expect(rows(page)).toHaveCount(4);
   });
 
   test("has no WCAG A/AA violations", async ({ page }) => {

@@ -2,17 +2,17 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type L from "leaflet";
-import { STATUS_COLOR, type DetectionStatus, type SpillDetection } from "@/lib/detections/mockSpills";
+import { CASES, STATUS_COLOR, type DetectionStatus, type SpillDetection } from "@/lib/detections/cases";
 
-/** The whole Caspian Sea. */
-const CASPIAN_BOUNDS: [[number, number], [number, number]] = [[36.5, 46.6], [47.2, 54.9]];
+/** Opening view: every documented event. */
+const HOME_POINTS: [number, number][] = CASES.map((d) => [d.lat, d.lon]);
 /** Below this zoom, nearby detections merge into one cluster marker. */
 const CLUSTER_BELOW_ZOOM = 8;
 /** From this zoom the outlines are big enough to stand without a centre dot. */
 const OUTLINE_ONLY_ZOOM = 11;
 const CLUSTER_RADIUS_PX = 44;
 /** Keeps the opening view clear of the badge (top) and the legend (bottom). */
-const FIT: L.FitBoundsOptions = { paddingTopLeft: [12, 44], paddingBottomRight: [12, 72] };
+const FIT: L.FitBoundsOptions = { paddingTopLeft: [48, 56], paddingBottomRight: [48, 84] };
 /** Worst first: a cluster takes the colour of its most urgent member. */
 const STATUS_RANK: DetectionStatus[] = ["new", "verified", "responding", "closed", "rejected"];
 
@@ -70,7 +70,7 @@ export default function DetectionsMap({ detections, selectedId, hoveredId, onSel
         .on("load", () => { errors = 0; setTileError(false); })
         .addTo(map);
       Leaflet.tileLayer(`${canvas}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, pane: "labels" }).addTo(map);
-      map.fitBounds(CASPIAN_BOUNDS, FIT);
+      map.fitBounds(HOME_POINTS, FIT);
       groupRef.current = Leaflet.layerGroup().addTo(map);
       mapRef.current = map;
       setZoom(map.getZoom());
@@ -98,10 +98,10 @@ export default function DetectionsMap({ detections, selectedId, hoveredId, onSel
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       map.flyToBounds(bounds.pad(0.6), { maxZoom: 13, duration: reduce ? 0 : 1.1, animate: !reduce });
     },
-    resetView: () => mapRef.current?.fitBounds(CASPIAN_BOUNDS, FIT),
+    resetView: () => mapRef.current?.fitBounds(HOME_POINTS, FIT),
   }), []);
 
-  // Redraw every vector when the data, zoom, selection or hover changes. 45 shapes: cheap.
+  // Redraw every vector when the data, zoom, selection or hover changes. A handful of shapes: cheap.
   useEffect(() => {
     const map = mapRef.current;
     const Leaflet = leafletRef.current;
@@ -110,7 +110,7 @@ export default function DetectionsMap({ detections, selectedId, hoveredId, onSel
     group.clearLayers();
 
     const tooltip = (d: SpillDetection) =>
-      `<strong>${escapeHtml(d.id)}</strong> ${escapeHtml(d.region)}<br/>${escapeHtml(labels.status[d.status])} · ${d.areaKm2.toFixed(d.areaKm2 < 1 ? 2 : 1)} km² · ${escapeHtml(labels.confidence)} ${Math.round(d.confidence * 100)}%`;
+      `<strong>${escapeHtml(d.name)}</strong> ${escapeHtml(d.detectedAt.slice(0, 10))}<br/>${escapeHtml(labels.status[d.status])} · ${d.areaKm2.toFixed(d.areaKm2 < 1 ? 2 : 1)} km² · ${escapeHtml(labels.confidence)} ${Math.round(d.confidence * 100)}%`;
     const name = (d: SpillDetection) => `${d.id}, ${d.region}, ${labels.status[d.status]}, ${labels.confidence} ${Math.round(d.confidence * 100)}%`;
 
     const marker = (d: SpillDetection) => {
