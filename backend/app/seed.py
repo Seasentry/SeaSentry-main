@@ -113,8 +113,8 @@ def seed_users(db) -> None:
     DEMO_USERS' passwords are in version control, and one of the accounts is
     an admin that can change other users' roles. Creating those on a real
     deployment would hand anyone who reads this repo an admin login, so the
-    guard is on by default and has to be overridden deliberately. Render's
-    build never runs this module (see render.yaml), but someone running it
+    guard is on by default and has to be overridden deliberately. The
+    Vercel deploy never runs this module, but someone running it
     by hand against a production DATABASE_URL is an easy mistake to make.
     """
     local = settings.database_url.startswith("sqlite")

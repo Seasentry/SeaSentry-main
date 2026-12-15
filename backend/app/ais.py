@@ -1,9 +1,9 @@
 """Real AIS (Automatic Identification System) vessel positions via
 aisstream.io — a free WebSocket feed of live ship transponder reports.
 
-On-demand, not a persistent background connection: Render's free tier can
-suspend the whole process after ~15 min idle, so nothing here assumes a
-long-lived connection is running — same reasoning as POST /detect's
+On-demand, not a persistent background connection: the API runs as a Vercel
+Function, which only lives for the length of a request, so nothing here
+assumes a long-lived connection is running — same reasoning as POST /detect's
 on-demand design (see ML_INTEGRATION.md). Each call opens a short-lived
 subscription, collects whatever real position reports arrive within the
 window, then closes it and returns a snapshot.

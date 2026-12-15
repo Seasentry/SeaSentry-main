@@ -9,11 +9,10 @@ human specialist always makes the final call — confirm, reject, escalate, or
 approve a cleanup response. Everything from detection to PDF report lives in
 one workspace.
 
-- **Live app:** https://seasentry.vercel.app
-- **Live API:** https://seasentry-api.onrender.com (interactive docs at `/docs`)
-- **Repo:** https://github.com/arizazadli20/Pelagos (this fork's `main`,
-  synced from https://github.com/Kanan-peoiks/Pelagos, is what Render deploys —
-  see [Deployment](#deployment) for why two repos are involved)
+- **Live app:** https://seasentry.space
+- **Live API:** https://api.seasentry.space (interactive docs at `/docs`)
+- **Repo:** https://github.com/1brah1m0f/SeaSentry-main (frontend and backend
+  both deploy from this one repo — see [Deployment](#deployment))
 
 > **Status:** this is a working demo with a real backend, real database, and
 > real auth — not a static mockup. The one piece still pending is the ML
@@ -139,9 +138,9 @@ one workspace.
 | Frontend data/UI | Recharts (charts), Leaflet + react-leaflet (map), jsPDF (report generation), Lucide icons |
 | Backend framework | FastAPI (Python), Pydantic v2, SQLAlchemy 2.x |
 | Auth | python-jose (JWT), passlib/bcrypt (password hashing) |
-| Database | PostgreSQL (Neon serverless) in production, SQLite fallback for local dev |
+| Database | PostgreSQL (Supabase) in production, SQLite fallback for local dev |
 | Email | Gmail SMTP via an app password (stdlib `smtplib`, no third-party API) |
-| Hosting | Vercel (frontend), Render (backend, via a `render.yaml` Blueprint) |
+| Hosting | Vercel: two projects from one repo (`frontend/` and `backend/`) |
 | Live external data | Open-Meteo (wind/sea state, no key), Copernicus Data Space Ecosystem / Sentinel Hub (real Sentinel-1 SAR tile fetch, backend-side — see `app/satellite.py`) |
 
 ## Architecture
@@ -149,7 +148,7 @@ one workspace.
 ```text
 Browser
   │
-  │  same-origin only — the browser never talks to Render directly
+  │  same-origin only — the browser never talks to the API directly
   ▼
 Next.js app (Vercel)
   ├─ Public pages: / , /login , /register , /forgot-password , /reset-password
@@ -162,12 +161,12 @@ Next.js app (Vercel)
   └─ app/api/*            — Route Handlers that proxy to the backend,
                              forwarding the httpOnly JWT cookie as a Bearer
                              token. This is the only thing that talks to
-                             Render — it sidesteps CORS entirely and keeps
+                             the API — it sidesteps CORS entirely and keeps
                              the backend URL and the raw JWT out of the
                              browser.
                                 │
                                 ▼
-                        FastAPI backend (Render)
+                        FastAPI backend (Vercel Function)
                           ├─ /auth/*      — register, login, demo, forgot/
                           │                 reset password, me
                           ├─ /incidents/* — list, get, create, decision
@@ -178,16 +177,8 @@ Next.js app (Vercel)
                           └─ /health
                                 │
                                 ▼
-                        Postgres (Neon, serverless)
+                        Postgres (Supabase)
 ```
-
-**Why two repos are involved:** the frontend (Vercel) and backend (Render)
-are configured against two different GitHub remotes —
-`arizazadli20/Pelagos` and the fork `Kanan-peoiks/Pelagos` — for
-account/ownership reasons unrelated to the code itself. Render watches the
-fork's `main`, which is kept caught up via GitHub's **"Sync fork"** button
-after each merge to `arizazadli20/Pelagos:main`. If backend changes aren't
-showing up live, check whether the fork has been synced.
 
 ## Project structure
 
@@ -244,7 +235,7 @@ Pelagos/
     │   ├── seed.py                 # Seeds 2 demo incidents
     │   └── routers/
     │       ├── auth.py incidents.py reports.py feedback.py admin.py detect.py
-    ├── render.yaml                 # Render Blueprint
+    ├── vercel.json                 # Vercel Function settings (timeout, excluded files)
     ├── ML_INTEGRATION.md           # Contract + recommendations for the ML teammate
     └── requirements.txt
 ```
@@ -253,10 +244,9 @@ Pelagos/
 
 ### Prerequisites
 - Node.js 20+, npm 10+
-- Python 3.11 (matches what's pinned in `render.yaml` — newer versions may
-  lack prebuilt wheels for some backend dependencies)
-- A Postgres connection string (Neon's free tier works well), or omit it to
-  fall back to a local SQLite file
+- Python 3.12 (matches `backend/.python-version`, what Vercel builds with)
+- A Postgres connection string (the project's Supabase database), or omit it
+  to fall back to a local SQLite file
 
 ### Backend
 
@@ -318,7 +308,7 @@ panics on this project's PostCSS setup).
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `BACKEND_URL` | Yes | The FastAPI backend's base URL — `http://localhost:8000` locally, the Render URL in production. Never exposed to the browser; only read inside Route Handlers. |
+| `BACKEND_URL` | Yes | The FastAPI backend's base URL — `http://localhost:8000` locally, `https://api.seasentry.space` in production. Never exposed to the browser; only read inside Route Handlers. |
 
 Copernicus/Sentinel Hub credentials now live on the **backend** instead (see below) — the real SAR tile fetch happens there, not in a frontend Route Handler.
 
@@ -327,7 +317,7 @@ Copernicus/Sentinel Hub credentials now live on the **backend** instead (see bel
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | No | Postgres connection string. Omit for a local SQLite file (`sqlite:///./seasentry.db`). |
-| `JWT_SECRET` | Recommended | Signs auth tokens — generate with `python -c "import secrets; print(secrets.token_hex(32))"`. Auto-generated on Render. |
+| `JWT_SECRET` | Recommended | Signs auth tokens — generate with `python -c "import secrets; print(secrets.token_hex(32))"`. Set in the backend Vercel project. |
 | `JWT_ALGORITHM` | No | Defaults to `HS256`. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | No | Defaults to `1440` (24h). |
 | `CORS_ORIGINS` | Yes in production | Comma-separated allowed origins. Note: since the frontend proxies through Route Handlers rather than calling the backend from the browser, this mostly matters for direct/manual API access, not the app itself. |
@@ -371,21 +361,22 @@ tables.
 
 ## Deployment
 
-- **Frontend:** Vercel, auto-deploying `arizazadli20/Pelagos:main`, with the
-  project's **Root Directory** set to `frontend`.
-- **Backend:** Render, via the Blueprint at `backend/render.yaml`, deploying
-  `Kanan-peoiks/Pelagos:main` (see the sync note in
-  [Architecture](#architecture)). Free tier — the service spins down after
-  ~15 minutes idle and takes 30–50s to wake on the next request; hit
-  `/health` a minute before a live demo to warm it up.
-- **Database:** Neon serverless Postgres, shared between local development
-  and the deployed backend (be careful running destructive scripts locally
-  — they hit the real production data).
+Both halves deploy from this one repo (`1brah1m0f/SeaSentry-main`) as two
+Vercel projects:
 
-To ship a change: push to `feature/kenan-api` → open a PR into
-`arizazadli20/Pelagos:main` → merge → **Sync fork** on
-`Kanan-peoiks/Pelagos` so Render picks it up. Vercel needs no equivalent
-step; it deploys straight from the first repo.
+- **Frontend:** Vercel project `seasentry-main-frontend`, **Root Directory**
+  `frontend`, served at https://seasentry.space (`www` redirects there).
+  `BACKEND_URL` points at the API below.
+- **Backend:** Vercel project `seasentry-api`, **Root Directory** `backend`,
+  served at https://api.seasentry.space. See
+  [backend/README.md](backend/README.md#deploying-to-vercel) for its env vars.
+- **Database:** Supabase Postgres (project `naidirvetjaevlbremov`,
+  eu-west-1). The backend reaches it through the Transaction pooler.
+- **DNS:** Cloudflare (`seasentry.space` zone), records DNS-only so Vercel
+  issues the certificates.
+
+To ship a change, merge it into the production branch. Each Vercel project
+rebuilds when files under its own Root Directory change.
 
 ## What's still mock
 
@@ -415,7 +406,7 @@ step; it deploys straight from the first repo.
   documents the exact contract, a recommended detection approach (SAR
   dark-spot segmentation, fine-tuning a public dataset rather than training
   from scratch), an infrastructure recommendation (keep it light enough for
-  Render's free tier, or split heavy inference into its own service), and a
+  a Vercel Function, or split heavy inference into its own service), and a
   suggested trigger model (a manual "check for new imagery" button first,
   before an automatic scheduler).
 - **IoT buoy sensor network** — point-source oil-in-water sensors near
@@ -426,9 +417,6 @@ step; it deploys straight from the first repo.
   precision).
 - **Real AIS vessel tracking** — replacing the mock Vessels data with a live
   feed (MarineTraffic/VesselFinder-style API or similar).
-- **Direct Render↔main deploy** — connecting Render to
-  `arizazadli20/Pelagos` directly instead of the synced fork, to remove the
-  manual "Sync fork" step.
 - **Switch email provider if Gmail SMTP proves unreliable at scale** — Resend
   (or similar) is the more standard choice for transactional email at
   volume; Gmail SMTP works today but has sending limits and, for brand-new
@@ -437,9 +425,8 @@ step; it deploys straight from the first repo.
 ## Security notes
 
 - Real secrets (`DATABASE_URL`, `JWT_SECRET`, `SMTP_PASSWORD`, etc.) live
-  only in gitignored `.env` files locally and in Render/Vercel's dashboard
-  env-var UI in production — never in git, even in `render.yaml` (secrets
-  there are marked `sync: false`, meaning "set this by hand").
+  only in gitignored `.env` files locally and in the Vercel projects'
+  env-var settings in production — never in git.
 - The JWT lives in an httpOnly cookie; client-side JavaScript never sees it.
 - Password-reset requests return an identical response whether or not the
   email is registered, and are rate-limited, to resist account enumeration

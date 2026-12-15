@@ -1,9 +1,9 @@
 """Minimal in-memory rate limiter, shared by login, password-reset, and
 registration.
 
-Per-process/in-memory by design: Render's free tier runs a single instance,
-so a dict is enough here and avoids adding Redis for a demo-scale app. State
-resets on restart/cold-sleep, which is an acceptable tradeoff at this scale.
+Per-process/in-memory by design: a dict avoids adding Redis for a demo-scale
+app. On Vercel each function instance keeps its own counts and they reset
+when an instance is recycled, so the limit is best-effort, not exact.
 """
 
 import time

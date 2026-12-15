@@ -648,8 +648,8 @@ def _sigmoid(z: float) -> float:
 # --------------------------------------------------------------------- #
 # Optional: hosted model, no code change required
 # --------------------------------------------------------------------- #
-# ML_INTEGRATION.md section 4: a segmentation network too heavy for Render's
-# free tier should live somewhere else and be reached over HTTP, so it can
+# ML_INTEGRATION.md section 4: a segmentation network too heavy for the
+# Vercel Function should live somewhere else and be reached over HTTP, so it can
 # never slow down login or incident review. Set SPILL_MODEL_URL to switch
 # this on; unset (the default), none of it runs and the local detector above
 # is the whole story. Any failure falls back to the local detector rather

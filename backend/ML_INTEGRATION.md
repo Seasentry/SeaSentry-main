@@ -95,15 +95,15 @@ Oil-spill detection from SAR is a well-studied computer vision problem:
 
 ## 4. Where it runs — infrastructure constraint that matters
 
-Render's free tier (what `seasentry-api` runs on) has limited CPU/RAM and
-**no GPU**. This affects your model choice:
+The API runs as a Vercel Function (Python, CPU only, **no GPU**, 500 MB
+bundle limit, 300 s max per request on the Hobby plan). This affects your model choice:
 
 - If your model is light enough to run on CPU in well under a few seconds,
   it can live directly inside this FastAPI service as a new dependency in
   `requirements.txt` + inference code replacing `analyze_tile()`. Simplest
   option — start here if you can.
 - If it needs real compute (larger segmentation network, GPU), **don't**
-  try to cram it into this Render instance. Host inference separately
+  try to cram it into this Vercel Function. Host inference separately
   (e.g. Hugging Face Inference Endpoints, Modal, Replicate, or your own
   small paid instance) and have `analyze_tile()` call out to it over HTTP.
   This keeps a slow/heavy model from ever affecting login or incident-
