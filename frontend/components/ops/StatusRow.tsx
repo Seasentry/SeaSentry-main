@@ -90,7 +90,7 @@ export default function StatusRow({ incidents, loading, lastUpdated, refreshing,
   const items: { id: ListFilter; label: string; hint: string; value: number; icon: React.ElementType; tone?: "alert" }[] = [
     { id: "open", label: m.open, hint: az ? "Bütün aktiv hadisələr" : "All active incidents", value: count("open"), icon: Layers3 },
     { id: "high", label: m.highRisk, hint: az ? "İlk bunlara bax" : "Look at these first", value: high, icon: AlertTriangle, tone: high > 0 ? "alert" : undefined },
-    { id: "review", label: m.awaiting, hint: az ? "Mütəxəssis qərarı gözləyir" : "Need a specialist decision", value: count("review"), icon: ShieldQuestion },
+    { id: "review", label: m.awaiting, hint: az ? "Mütəxəssis baxmalıdır" : "Need specialist review", value: count("review"), icon: ShieldQuestion },
     { id: "cleaning", label: m.cleaning, hint: az ? "Sahədə təmizləmə gedir" : "Cleanup under way", value: count("cleaning"), icon: Droplets },
   ];
   return (

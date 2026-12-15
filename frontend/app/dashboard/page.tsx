@@ -228,7 +228,9 @@ function DashboardContent() {
               </>
             ) : (
               <span className="dock-note"><Eye size={15} aria-hidden="true" />{user?.isDemo
-                ? (lang === "az" ? "Baxış rejimi — hadisəyə klikləyib sübutlara bax" : "View-only demo — click an incident to see the evidence")
+                ? (incidents.length
+                  ? (lang === "az" ? "Baxış rejimi — hadisəyə klikləyib sübutlara bax" : "View-only demo — click an incident to see the evidence")
+                  : (lang === "az" ? "Baxış rejimi — demo hesabı" : "View-only demo account"))
                 : (lang === "az" ? "Yalnız baxış — qərarlar üçün operator hesabı lazımdır" : "View-only access — decisions need an operator account")}</span>
             )}
           </div>
