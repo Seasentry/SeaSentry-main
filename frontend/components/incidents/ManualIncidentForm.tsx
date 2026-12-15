@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Incident, SpillSource } from "@/lib/types";
 import { useIncidentStore, type ManualIncidentInput } from "@/lib/incident-store";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import Dialog from "@/components/ui/Dialog";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";

@@ -10,16 +10,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  mockData,
-  getDashboardKpis,
-  getIncidentStats,
-  getReportSummary,
-  buildAiAnalyses,
-  buildResponseOps,
-  getEnrichedVessels,
-  hydrateIncident,
-} from "@/lib/mock-data";
+import { RISK_ZONES } from "@/lib/caspian-context";
+import { getDashboardKpis, getIncidentStats, getReportSummary, hydrateIncident } from "@/lib/incident-metrics";
+import { getEnrichedVessels } from "@/lib/vessels";
 import type {
   HumanDecision,
   Incident,
@@ -137,13 +130,10 @@ type IncidentStoreValue = {
   lastUpdated: string | null;
   reloadIncidents: () => Promise<boolean>;
   vessels: ReturnType<typeof getEnrichedVessels>;
-  riskZones: typeof mockData.riskZones;
-  activity: typeof mockData.activityLog;
+  riskZones: typeof RISK_ZONES;
   kpis: ReturnType<typeof getDashboardKpis>;
   stats: ReturnType<typeof getIncidentStats>;
   report: ReturnType<typeof getReportSummary>;
-  aiAnalyses: ReturnType<typeof buildAiAnalyses>;
-  responseOps: ReturnType<typeof buildResponseOps>;
   getIncidentById: (id: string) => Incident | undefined;
   /** Id of the incident whose decision request is in flight, if any. */
   pendingActionId: string | null;
@@ -374,8 +364,6 @@ export function IncidentStoreProvider({ children }: { children: ReactNode }) {
     kpis: getDashboardKpis(incidents),
     stats: getIncidentStats(incidents),
     report: getReportSummary(incidents),
-    aiAnalyses: buildAiAnalyses(incidents),
-    responseOps: buildResponseOps(incidents),
   }), [incidents]);
 
   const value = useMemo<IncidentStoreValue>(() => ({
@@ -386,8 +374,7 @@ export function IncidentStoreProvider({ children }: { children: ReactNode }) {
     lastUpdated: loadState.lastUpdated,
     reloadIncidents,
     ...derived,
-    riskZones: mockData.riskZones,
-    activity: mockData.activityLog,
+    riskZones: RISK_ZONES,
     getIncidentById,
     pendingActionId,
     applyHumanAction,

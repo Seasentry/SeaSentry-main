@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export type DialogVariant = "side" | "center" | "full" | "drawer";
 

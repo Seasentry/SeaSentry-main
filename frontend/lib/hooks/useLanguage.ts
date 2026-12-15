@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getEffectiveLanguage, translations, LANGUAGE_CHANGE_EVENT, type Language, type Translations } from "./i18n";
+import { getEffectiveLanguage, translations, LANGUAGE_CHANGE_EVENT, type Language, type Translations } from "@/lib/i18n";
 
 function subscribe(onChange: () => void) {
   window.addEventListener(LANGUAGE_CHANGE_EVENT, onChange);

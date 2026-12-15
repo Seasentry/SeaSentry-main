@@ -106,38 +106,6 @@ export type IncidentStats = {
   resolved: number;
 };
 
-export type AIAnalysis = {
-  id: string;
-  incidentId: string;
-  displayId: string;
-  location: string;
-  spillProbability: number;
-  estimatedAreaM2: number;
-  confidence: number;
-  risk: RiskLevel;
-  possibleSource: SpillSource;
-  estimatedCause: string;
-  analyzedAt: string;
-  summary: string;
-  reviewStatus: ReviewStatus;
-  status: IncidentStatus;
-};
-
-export type ResponseOperation = {
-  id: string;
-  incidentId: string;
-  displayId: string;
-  location: string;
-  risk: RiskLevel;
-  areaM2: number;
-  assignedTeam: string;
-  status: IncidentStatus;
-  reviewStatus: ReviewStatus;
-  startTime: string;
-  estimatedCompletion: string;
-  responseStatus: string;
-};
-
 export type ReportSummary = {
   totalIncidents: number;
   totalDetectedAreaM2: number;
@@ -146,7 +114,6 @@ export type ReportSummary = {
   highRiskCount: number;
   resolvedCount: number;
   underReviewCount: number;
-  avgResponseTimeMin: number;
 };
 
 export type OpsVessel = {

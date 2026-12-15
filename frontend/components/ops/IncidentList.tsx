@@ -5,7 +5,7 @@ import { ArrowDownWideNarrow, ChevronRight, Clock3, Inbox, MapPin, SearchX } fro
 import type { Incident } from "@/lib/types";
 import { formatKm2, polygonAreaM2 } from "@/lib/geo";
 import { formatWorkspaceTime } from "@/lib/workspace-url";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import RiskBadge from "@/components/ui/RiskBadge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import DataState from "@/components/ui/DataState";

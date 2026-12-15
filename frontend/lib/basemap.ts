@@ -4,7 +4,7 @@
 // localStorage and read through useSyncExternalStore like the theme.
 // ============================================================
 
-import type { Basemap } from "@/components/MapPanel";
+import type { Basemap } from "@/components/map/MapPanel";
 
 const BASEMAP_STORAGE_KEY = "seasentry-basemap";
 const BASEMAP_CHANGE_EVENT = "seasentry-basemap-change";

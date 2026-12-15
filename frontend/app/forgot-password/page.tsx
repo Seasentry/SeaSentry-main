@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { validateEmail } from "@/lib/auth";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import AuthLayout, { AuthField } from "@/components/auth/AuthLayout";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import { applyTheme, getEffectiveTheme, THEME_CHANGE_EVENT } from "@/lib/theme";
 
 export default function ClientPreferences() {

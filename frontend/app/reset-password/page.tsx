@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { validatePassword } from "@/lib/auth";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import AuthLayout, { AuthField } from "@/components/auth/AuthLayout";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";

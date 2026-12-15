@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronsLeft, ChevronsRight, FileBarChart, List, Map, ScanSearch, Settings } from "lucide-react";
 import { NAV_ROUTES, type NavId } from "@/lib/nav";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 const NAV: { id: NavId; label: "map" | "detections" | "incidents" | "reports" | "settings"; icon: React.ElementType }[] = [
   { id: "dashboard", label: "map", icon: Map },

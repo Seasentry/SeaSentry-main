@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, FileDown } from "lucide-react";
 import type { Incident } from "@/lib/types";
-import type { Vessel } from "@/lib/mock-data";
+import type { Vessel } from "@/lib/vessels";
 import { PLATFORMS } from "@/lib/caspian-context";
 import { bearingDeg, compass, distanceKm, formatKm2 } from "@/lib/geo";
 import { getCurrentAt, type CurrentAt } from "@/lib/weather";
-import { useSpillSourceEstimate } from "@/lib/useSpillSourceEstimate";
+import { useSpillSourceEstimate } from "@/lib/hooks/useSpillSourceEstimate";
 import { useIncidentStore } from "@/lib/incident-store";
 import { useSession } from "@/lib/session";
 import { canOperate } from "@/lib/auth";
@@ -15,7 +15,7 @@ import { decisionActions, decisionStage, isMeasuredScan, type DecisionAction } f
 import { deriveAiImpact, deriveResponseMaterials } from "@/lib/spill-physics";
 import { archiveIncidentReport, downloadIncidentPdf } from "@/lib/reports";
 import { formatWorkspaceDateTime } from "@/lib/workspace-url";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import RiskBadge from "@/components/ui/RiskBadge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import Button from "@/components/ui/Button";

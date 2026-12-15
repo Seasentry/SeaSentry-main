@@ -35,3 +35,58 @@ export const WIND_GRID: [number, number][] = (() => {
   for (let lat = 37.5; lat <= 46.5; lat += 1) for (let lng = 47.5; lng <= 54; lng += 1) out.push([lat, lng]);
   return out;
 })();
+
+/** Default dashboard map view: the Azerbaijani sector of the Caspian. */
+export const CASPIAN_OVERVIEW = {
+  id: "caspian",
+  name: "Caspian Sea — Azerbaijan",
+  lat: 40.15,
+  lng: 50.05,
+  zoom: 7.2,
+} as const;
+
+/** Busy coastal and offshore areas drawn as map context. Fixed circles
+ * around terminals and ports, not a computed risk model. */
+export type RiskZone = {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  level: "high" | "medium";
+};
+
+export const RISK_ZONES: RiskZone[] = [
+  {
+    id: "rz-sangachal",
+    name: "Sangachal Terminal Zone",
+    lat: 40.186,
+    lng: 49.492,
+    radiusM: 4500,
+    level: "high",
+  },
+  {
+    id: "rz-baku",
+    name: "Baku Port Approaches",
+    lat: 40.37,
+    lng: 49.86,
+    radiusM: 3500,
+    level: "medium",
+  },
+  {
+    id: "rz-neft",
+    name: "Neft Daşları Corridor",
+    lat: 40.25,
+    lng: 50.85,
+    radiusM: 8000,
+    level: "high",
+  },
+  {
+    id: "rz-sumgait",
+    name: "Sumgait Coastal Belt",
+    lat: 40.59,
+    lng: 49.64,
+    radiusM: 4000,
+    level: "medium",
+  },
+];

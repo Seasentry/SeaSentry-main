@@ -3,11 +3,13 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CheckCircle2, ChevronDown, CircleSlash, FileDown, Satellite, Ship, TriangleAlert, UserCheck, X, XCircle, Droplets, ArrowUpRight } from "lucide-react";
-import { formatAreaM2, HUMAN_DECISION_LABEL, getVesselById, haversineKm } from "@/lib/mock-data";
+import { formatAreaM2, HUMAN_DECISION_LABEL } from "@/lib/format";
+import { distanceKm } from "@/lib/geo";
+import { getVesselById } from "@/lib/vessels";
 import { archiveIncidentReport, downloadIncidentPdf } from "@/lib/reports";
 import type { Incident } from "@/lib/types";
 import { deriveAiImpact, deriveResponseMaterials, deriveProjectionSeries, deriveResponseOptions, compassLabel, SORBENT_RATIO_G, type ResponseMaterials } from "@/lib/spill-physics";
-import { useSpillSourceEstimate } from "@/lib/useSpillSourceEstimate";
+import { useSpillSourceEstimate } from "@/lib/hooks/useSpillSourceEstimate";
 import { ConfidenceGauges, SpillProjectionChart, ResponseOptionsBar } from "@/components/incidents/IncidentCharts";
 import RiskBadge from "@/components/ui/RiskBadge";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -17,7 +19,7 @@ import Notice from "@/components/ui/Notice";
 import { useIncidentStore } from "@/lib/incident-store";
 import { canOperate } from "@/lib/auth";
 import { useSession } from "@/lib/session";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import { decisionActions, decisionStage, incidentProvenance, isMeasuredScan, type DecisionAction } from "@/lib/incident-metrics";
 import { formatWorkspaceTime } from "@/lib/workspace-url";
 
@@ -48,7 +50,7 @@ function SarCompare({ original, overlay, originalLabel, overlayLabel, originalAl
 function findSimilarIncidents(incident: Incident, all: Incident[]) {
   return all
     .filter((i) => i.id !== incident.id)
-    .map((i) => ({ displayId: i.displayId, location: i.location, distanceKm: Math.round(haversineKm(incident.lat, incident.lng, i.lat, i.lng)) }))
+    .map((i) => ({ displayId: i.displayId, location: i.location, distanceKm: Math.round(distanceKm(incident.lat, incident.lng, i.lat, i.lng)) }))
     .filter((i) => i.distanceKm <= 100)
     .sort((a, b) => a.distanceKm - b.distanceKm)
     .slice(0, 2);
@@ -330,7 +332,7 @@ export default function IncidentDetailsPanel({ incident, onClose, expanded, cont
               )}
             </Disclosure>
           ) : (
-            <Link className="detail-link" href={`/ai-analysis?open=${encodeURIComponent(live.id)}`}>{d.openFullAnalysis}<ArrowUpRight size={15} aria-hidden="true" /></Link>
+            <Link className="detail-link" href={`/dashboard?incident=${encodeURIComponent(live.id)}&layers=radar`}>{d.openFullAnalysis}<ArrowUpRight size={15} aria-hidden="true" /></Link>
           )}
 
           {stage !== "rejected" && (

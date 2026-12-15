@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, FlaskConical, Menu, Satellite, X } from "lucide-react";
-import Brand from "@/components/Brand";
+import Brand from "@/components/layout/Brand";
 import { useIncidentStore } from "@/lib/incident-store";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import LanguageToggle from "@/components/ui/LanguageToggle";
-import { useLanguage } from "@/lib/useLanguage";
-import { formatPassUtc, usePasses } from "@/lib/usePasses";
+import { useLanguage } from "@/lib/hooks/useLanguage";
+import { formatPassUtc, usePasses } from "@/lib/hooks/usePasses";
 
 type Props = {
   onLogout?: () => void;

@@ -7,7 +7,7 @@
 // ============================================================
 
 import { createPdf } from "@/lib/pdf";
-import { formatAreaM2 } from "@/lib/mock-data";
+import { formatAreaM2 } from "@/lib/format";
 import { compassLabel, SORBENT_RATIO_G, type ResponseMaterials, type SpillSourceResult } from "@/lib/spill-physics";
 import { isMeasuredScan } from "@/lib/incident-metrics";
 import { formatWorkspaceDateTime, formatWorkspaceTime } from "@/lib/workspace-url";

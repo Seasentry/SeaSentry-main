@@ -1,7 +1,7 @@
 // ============================================================
 // One colour scale for risk and status, used by the map (fixed hex,
 // it draws on the dark basemap) and mirrored by the CSS tokens
-// --risk-* in app/ops.css for badges and KPIs.
+// --risk-* in styles/ops.css for badges and KPIs.
 // Change a value here and there together.
 // ============================================================
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Layers } from "lucide-react";
-import type { Basemap, MapLayerId, MapLayers, SarWindow } from "@/components/MapPanel";
-import { useLanguage } from "@/lib/useLanguage";
-import { formatPassUtc, usePasses } from "@/lib/usePasses";
+import type { Basemap, MapLayerId, MapLayers, SarWindow } from "@/components/map/MapPanel";
+import { useLanguage } from "@/lib/hooks/useLanguage";
+import { formatPassUtc, usePasses } from "@/lib/hooks/usePasses";
 
 type Props = {
   layers: MapLayers;

@@ -3,10 +3,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type L from "leaflet";
 import { AlertTriangle, LoaderCircle, RotateCcw } from "lucide-react";
-import { CASPIAN_OVERVIEW, formatAreaM2, type RiskZone, type Vessel } from "@/lib/mock-data";
+import { CASPIAN_OVERVIEW, type RiskZone } from "@/lib/caspian-context";
+import { formatAreaM2 } from "@/lib/format";
+import type { Vessel } from "@/lib/vessels";
 import type { Incident } from "@/lib/types";
 import type { SpillSourceResult } from "@/lib/spill-physics";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import type { Translations } from "@/lib/i18n";
 import { approximateExtent, compass, loadCoastline, pointInRing, toLatLngs } from "@/lib/geo";
 import { CLOSED_FILL, RISK_COLOR } from "@/lib/map-colors";

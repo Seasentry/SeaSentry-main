@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import Button from "@/components/ui/Button";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const { lang } = useLanguage();

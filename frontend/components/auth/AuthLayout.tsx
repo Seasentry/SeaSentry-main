@@ -3,10 +3,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Satellite, ShieldCheck, Waves } from "lucide-react";
-import Brand from "@/components/Brand";
+import Brand from "@/components/layout/Brand";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import LanguageToggle from "@/components/ui/LanguageToggle";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 type Props = {
   title: string;

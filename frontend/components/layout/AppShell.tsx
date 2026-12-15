@@ -3,16 +3,16 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { LoaderCircle, RotateCcw, ServerCrash } from "lucide-react";
-import Header from "@/components/Header";
-import Sidebar, { WorkspaceNav } from "@/components/Sidebar";
+import Header from "@/components/layout/Header";
+import Sidebar, { WorkspaceNav } from "@/components/layout/Sidebar";
 import Dialog from "@/components/ui/Dialog";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";
-import Brand from "@/components/Brand";
+import Brand from "@/components/layout/Brand";
 import type { NavId } from "@/lib/nav";
 import type { AuthUser } from "@/lib/auth";
 import { useSession } from "@/lib/session";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 type Props = {
   active: NavId;

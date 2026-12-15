@@ -1,8 +1,8 @@
 "use client";
 
 import type { IncidentStatus } from "@/lib/types";
-import { INCIDENT_STATUS_LABEL } from "@/lib/mock-data";
-import { useLanguage } from "@/lib/useLanguage";
+import { INCIDENT_STATUS_LABEL } from "@/lib/format";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 type Props = {
   status: IncidentStatus | string;

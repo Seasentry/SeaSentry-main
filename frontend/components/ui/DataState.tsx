@@ -2,7 +2,7 @@
 
 import { Database, LoaderCircle, RotateCcw } from "lucide-react";
 import Button from "./Button";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export default function DataState({ loading, error, empty, onRetry, children }: { loading?: boolean; error?: string | null; empty?: boolean; onRetry?: () => void; children?: React.ReactNode }) {
   const { lang } = useLanguage();

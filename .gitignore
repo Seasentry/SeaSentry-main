@@ -9,3 +9,7 @@
 .env*
 !.env.example
 !**/.env.example
+
+# editor / IDE settings
+.idea/
+.vscode/

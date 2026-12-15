@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Send } from "lucide-react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/components/layout/AppShell";
 import PageHeader from "@/components/ui/PageHeader";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";
 import type { AuthUser } from "@/lib/auth";
 import { useSession } from "@/lib/session";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export default function SettingsPage() {
   return (

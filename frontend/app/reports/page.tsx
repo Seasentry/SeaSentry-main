@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Droplets, Eye, FileBarChart, FileDown, FileSpreadsheet, History, Maximize2, Percent, RefreshCw, Satellite, ShieldAlert } from "lucide-react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/components/layout/AppShell";
 import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
 import Button from "@/components/ui/Button";
@@ -10,8 +10,8 @@ import Notice from "@/components/ui/Notice";
 import DataState from "@/components/ui/DataState";
 import Dialog from "@/components/ui/Dialog";
 import { useIncidentStore } from "@/lib/incident-store";
-import { formatAreaM2 } from "@/lib/mock-data";
-import { useLanguage } from "@/lib/useLanguage";
+import { formatAreaM2 } from "@/lib/format";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import { formatWorkspaceTime } from "@/lib/workspace-url";
 import { downloadOverviewCsv, downloadOverviewPdf, downloadScanPdf, type SavedReport, type ScanLog } from "@/lib/reports";
 

@@ -10,7 +10,7 @@ import TurnstileWidget from "@/components/ui/TurnstileWidget";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";
 import AuthLayout, { AuthField } from "@/components/auth/AuthLayout";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 type Mode = "login" | "register";
 type Field = "fullName" | "email" | "password" | "confirmPassword" | "code";

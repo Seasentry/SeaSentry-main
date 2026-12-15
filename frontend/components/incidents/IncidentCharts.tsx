@@ -13,9 +13,9 @@ import {
   Bar,
 } from "recharts";
 import type { ProjectionPoint, ResponseOption } from "@/lib/spill-physics";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
-// Hex values mirror the app's CSS custom properties (app/globals.css) —
+// Hex values mirror the app's CSS custom properties (styles/globals.css) —
 // hardcoded because SVG chart libraries need literal color strings.
 const COLOR_ACCENT = "#087F7A";
 const COLOR_HIGH = "#C44543";

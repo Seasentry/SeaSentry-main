@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { Sun, Moon } from "lucide-react";
 import { getEffectiveTheme, subscribeTheme, toggleTheme, type Theme } from "@/lib/theme";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export default function ThemeToggle({ size = 40, className = "" }: { size?: number; className?: string }) {
   const theme = useSyncExternalStore(subscribeTheme, getEffectiveTheme, () => null as Theme | null);

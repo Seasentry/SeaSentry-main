@@ -1,7 +1,7 @@
 "use client";
 
 import type { RiskLevel } from "@/lib/types";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 type Props = {
   risk: RiskLevel;

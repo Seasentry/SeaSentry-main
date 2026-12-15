@@ -2,7 +2,7 @@
 
 import { RISK_COLOR } from "@/lib/map-colors";
 import type { RiskLevel } from "@/lib/types";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 /** Three lines: risk colours, slick shapes, context symbols. */
 export default function MapLegend() {

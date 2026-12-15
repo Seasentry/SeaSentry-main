@@ -5,7 +5,7 @@ import { AlertTriangle, Droplets, Layers3, RefreshCw, ShieldQuestion } from "luc
 import type { Incident } from "@/lib/types";
 import { needsDecision } from "@/lib/incident-metrics";
 import { formatWorkspaceTime } from "@/lib/workspace-url";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 const isOpen = (i: Incident) => i.status !== "resolved" && i.status !== "rejected";
 

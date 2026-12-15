@@ -1,7 +1,7 @@
 "use client";
 
 import { toggleLanguage } from "@/lib/i18n";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 
 export default function LanguageToggle({ size = 40, className = "" }: { size?: number; className?: string }) {
   const { lang } = useLanguage();

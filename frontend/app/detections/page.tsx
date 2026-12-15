@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Clock3, FlaskConical, Layers3, MapPin, RotateCcw, SearchX, SlidersHorizontal, ShieldCheck, Sigma, Target } from "lucide-react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/components/layout/AppShell";
 import DataState from "@/components/ui/DataState";
 import SarView from "@/components/detections/SarView";
 import DetectionsMap, { type DetectionsMapHandle } from "@/components/detections/DetectionsMap";
@@ -11,7 +11,7 @@ import Button from "@/components/ui/Button";
 import { DETECTION_STATUSES, HIGH_CONFIDENCE, MOCK_SPILLS, REGIONS, SOURCE_TYPES, STATUS_COLOR, type DetectionStatus, type SourceType, type SpillDetection } from "@/lib/detections/mockSpills";
 import { sceneExtentKm, SAR_SIZE } from "@/lib/detections/sar";
 import { DETECTION_STRINGS, type DetectionStrings } from "@/lib/detections/strings";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import { formatWorkspaceTime, setWorkspaceQuery } from "@/lib/workspace-url";
 
 export default function DetectionsPage() {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, History, LogIn, MessageSquare, Reply, Send, ShieldCheck, Trash2, Undo2, UserCog, Users } from "lucide-react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/components/layout/AppShell";
 import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
 import Button from "@/components/ui/Button";
@@ -12,7 +12,7 @@ import Dialog from "@/components/ui/Dialog";
 import FilterBar from "@/components/ui/FilterBar";
 import { isAdmin, type UserRole } from "@/lib/auth";
 import { useSession } from "@/lib/session";
-import { useLanguage } from "@/lib/useLanguage";
+import { useLanguage } from "@/lib/hooks/useLanguage";
 import { formatWorkspaceTime } from "@/lib/workspace-url";
 
 type AdminUser = { id: string; name: string; email: string; role: UserRole; isDemo: boolean; createdAt: string };
