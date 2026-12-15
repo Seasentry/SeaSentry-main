@@ -11,12 +11,12 @@ trained model.** Nothing else in the backend needs to change for that.
   Given `{lat, lng, fromDate?, toDate?}`, it:
   1. Fetches an actual Sentinel-1 tile for that point (and, optionally, a
      specific date range picked in the dashboard's date fields — otherwise
-     the most recent pass in the last 30 days) from the Copernicus Data
-     Space Ecosystem / Sentinel Hub (`app/satellite.py`, `fetch_sar_tile`)
-     — a real 512×512 image, not a mock: R=VV, G=VH, B=VV-VH contrast,
-     all dB-scaled, plus an alpha band with Sentinel Hub's `dataMask`
-     (0 outside the radar swath). It is terrain-corrected (orthorectified
-     sigma0) (see `_EVALSCRIPT` in that file for why —
+     the most recent pass in the last 30 days) from Microsoft
+     Planetary Computer's `sentinel-1-rtc` collection (`app/satellite.py`,
+     `fetch_sar_tile`; no key needed) — a real 512×512 image, not a mock:
+     R=VV, G=VH, B=VV-VH contrast, all dB-scaled, plus an alpha band
+     (0 outside the radar swath). It is radiometrically terrain-corrected
+     gamma0 (see the band comments at the top of that file for why —
      short version: VH cross-polarization is more oil-discriminative than
      VV alone, and dB scaling compresses radar's huge dynamic range into a
      usable 8-bit range). If your model wants different bands/scaling,
@@ -38,13 +38,12 @@ trained model.** Nothing else in the backend needs to change for that.
   manual date-range picker) on the dashboard (`app/dashboard/page.tsx`)
   that calls this — click a point on the map, it fetches + analyzes +
   (maybe) creates an incident, live.
-- `COPERNICUS_CLIENT_ID` / `COPERNICUS_CLIENT_SECRET` (backend env vars,
-  see `.env.example`) are what `app/satellite.py` needs — a fresh,
-  working OAuth client (Client Credentials flow) was created 2026-09-17
-  and confirmed working against the real Process API. If you ever see
-  "invalid_client" errors, the client may have expired (it's set to
-  expire, not "never expire") — check with the project owner before
-  assuming it's a code bug.
+- No satellite credentials are needed: Planetary Computer's STAC search and
+  Data API are anonymous. `PLANETARY_COMPUTER_KEY` (optional) exists only
+  in case Microsoft enforces keys again. Note the detector's absolute dB
+  thresholds were set on sigma0; RTC gamma0 over the sea reads roughly
+  0.6-1.6 dB higher, which matters for the land and bright-target masks
+  more than for the background-relative damping test.
 
 ## 2. Your actual task
 

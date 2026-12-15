@@ -107,8 +107,7 @@ Handlers, never directly from the browser (see the root README's
 1. Production URL: `https://api.seasentry.space`.
 2. Set env vars in the Vercel project's settings, not in git:
    `DATABASE_URL` (Supabase **Transaction pooler** string, port 6543),
-   `JWT_SECRET`, `SMTP_PASSWORD`, `COPERNICUS_CLIENT_ID`,
-   `COPERNICUS_CLIENT_SECRET`, `AISSTREAM_API_KEY`, `SLACK_WEBHOOK_URL`,
+   `JWT_SECRET`, `SMTP_PASSWORD`, `AISSTREAM_API_KEY`, `SLACK_WEBHOOK_URL`,
    plus `CORS_ORIGINS`, `FRONTEND_URL`, `ADMIN_EMAILS`, `SMTP_HOST/PORT/USER`
    and `REQUIRE_ADMIN_2FA`. Without `DATABASE_URL` the app falls back to
    SQLite, which does not survive on Vercel.

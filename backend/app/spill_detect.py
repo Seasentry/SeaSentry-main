@@ -51,15 +51,15 @@ logger = logging.getLogger("seasentry.spill_detect")
 METERS_PER_DEG_LAT = 111_320
 
 # --- Band decoding -------------------------------------------------------
-# These MUST mirror the clamp ranges in app/satellite.py's _EVALSCRIPT: that
-# evalscript squeezes dB into 0-255, and this undoes it so the thresholds
+# These MUST mirror the clamp ranges in app/satellite.py (_TILE_RESCALE):
+# the Data API squeezes dB into 0-255, and this undoes it so the thresholds
 # below can be expressed in real dB (physically meaningful and scene-
-# independent) instead of in arbitrary 8-bit units. If the evalscript's
+# independent) instead of in arbitrary 8-bit units. If the tile encoder's
 # ranges ever change, change these with them.
 _VV_DB_RANGE = (-25.0, 0.0)
 _VH_DB_RANGE = (-30.0, -5.0)
 
-# A pixel the evalscript wrote as pure black is either outside the radar
+# A pixel the tile encoder wrote as pure black is either outside the radar
 # swath (no data) or backscatter below the clamp floor. Mostly-black tiles
 # are the former and can't be analyzed; scattered black inside an otherwise
 # normal tile is the latter, and is treated as very dark valid water.
@@ -317,9 +317,9 @@ def _feature_to_pct(value: float, floor: float, ceiling: float, invert: bool = F
 
 
 def _decode_bands(png_bytes: bytes) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """RGB 0-255 -> (VV dB, VH dB, all-black mask), undoing the evalscript.
+    """RGB 0-255 -> (VV dB, VH dB, all-black mask), undoing the tile encoder.
 
-    The third value marks pixels at the evalscript's dark floor. For a
+    The third value marks pixels at the tile encoder's dark floor. For a
     4-band tile (alpha = dataMask) it only covers pixels inside the swath,
     i.e. genuinely very dark water; for an old 3-band tile it also includes
     no-data, as before. Use _outside_swath() for the swath edge itself."""
@@ -448,7 +448,7 @@ def _dark_candidates(
         std_vh = np.where(sparse, vh_db[open_water].std(), std_vh)
 
     candidate = _damping_mask(vv_db, bg_vv, std_vv, vh_db, bg_vh, std_vh, water)
-    # Pixels clipped to the evalscript's dark floor are, in a tile that is
+    # Pixels clipped to the tile encoder's dark floor are, in a tile that is
     # mostly valid, genuinely very dark water — the strongest slick interiors
     # land here, so don't let the clamp erase them.
     candidate |= water & nodata

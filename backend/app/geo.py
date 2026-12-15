@@ -3,10 +3,10 @@ land mask and slick outlines.
 
 Where coordinates come from
 ---------------------------
-Every SAR raster this app uses comes from the Sentinel Hub Process API with
-``"orthorectify": True``: Copernicus range-Doppler terrain-corrects the GRD
-scene (with its orbit state vectors and a DEM) and resamples it onto a
-regular north-up grid in the CRS we ask for. So the raster we receive is
+Every SAR raster this app uses is a Sentinel-1 RTC scene from Microsoft
+Planetary Computer: the GRD scene is already range-Doppler terrain-corrected
+(orbit state vectors and a DEM) onto a regular map grid, and the Data API
+resamples it onto a north-up grid in the CRS we ask for. So the raster we receive is
 already geocoded; its geotransform is fully defined by the request bbox,
 the CRS and the output size. That is why ``GeoTransform`` is an affine
 transform and not a GCP warp: there is no slant-range geometry left in it.

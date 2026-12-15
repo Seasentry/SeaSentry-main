@@ -15,10 +15,10 @@ Leaflet imageOverlay over X-Bbox is exactly georeferenced.
 
 GET /satellite/passes?days=30
   The Sentinel-1 passes over the Caspian in the window, newest first, for
-  the map's time slider. Catalog lookup only (no processing units).
+  the map's time slider. Catalogue lookup only.
 
-The Copernicus credentials stay on the server; results are cached so map
-loads don't spend Copernicus processing units.
+Imagery comes from Microsoft Planetary Computer (no key); results are
+cached so map loads don't refetch the same pass.
 """
 
 import threading

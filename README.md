@@ -141,7 +141,7 @@ one workspace.
 | Database | PostgreSQL (Supabase) in production, SQLite fallback for local dev |
 | Email | Gmail SMTP via an app password (stdlib `smtplib`, no third-party API) |
 | Hosting | Vercel: two projects from one repo (`frontend/` and `backend/`) |
-| Live external data | Open-Meteo (wind/sea state, no key), Copernicus Data Space Ecosystem / Sentinel Hub (real Sentinel-1 SAR tile fetch, backend-side — see `app/satellite.py`) |
+| Live external data | Open-Meteo (wind/sea state, no key), Microsoft Planetary Computer (real Sentinel-1 RTC SAR, no key, backend-side — see `app/satellite.py`) |
 
 ## Architecture
 
@@ -310,7 +310,7 @@ panics on this project's PostCSS setup).
 | --- | --- | --- |
 | `BACKEND_URL` | Yes | The FastAPI backend's base URL — `http://localhost:8000` locally, `https://api.seasentry.space` in production. Never exposed to the browser; only read inside Route Handlers. |
 
-Copernicus/Sentinel Hub credentials now live on the **backend** instead (see below) — the real SAR tile fetch happens there, not in a frontend Route Handler.
+Satellite imagery is fetched by the **backend** (Microsoft Planetary Computer, no key) — not in a frontend Route Handler.
 
 ### Backend (`backend/.env`)
 
@@ -326,7 +326,7 @@ Copernicus/Sentinel Hub credentials now live on the **backend** instead (see bel
 | `FRONTEND_URL` | For email features | Used to build the link inside password-reset emails. |
 | `REQUIRE_ADMIN_2FA` | No | Gates the built email-code 2FA challenge on admin login. Defaults `false` so a broken email sender can never lock admins out. |
 | `SLACK_WEBHOOK_URL` | For Slack alerts | Incoming Webhook URL — posts an alert when a new HIGH-risk incident is created. Unset = silently skipped. |
-| `COPERNICUS_CLIENT_ID` / `COPERNICUS_CLIENT_SECRET` | For `/detect` | Copernicus Data Space Ecosystem OAuth client (`dataspace.copernicus.eu` → Sentinel Hub → OAuth clients) — used by `app/satellite.py` to fetch real Sentinel-1 SAR tiles. Unset = `/detect` returns a clear 502 instead of faking a result. |
+| `PLANETARY_COMPUTER_KEY` | No | Optional Microsoft Planetary Computer subscription key. Imagery is anonymous today; set this only if Microsoft enforces keys again. |
 
 ## Roles & permissions
 

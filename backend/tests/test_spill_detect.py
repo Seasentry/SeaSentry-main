@@ -3,7 +3,7 @@
 There is no public labeled SAR oil-spill set vendored in this repo, so these
 build **synthetic** tiles instead: sea surfaces in real dB units (correlated
 wind texture + per-pixel speckle), optionally with a slick painted into them,
-encoded through exactly the transform app/satellite.py's evalscript applies.
+encoded through exactly the transform app/satellite.py's Data API request applies.
 That makes the tests deterministic and fast, and it exercises the detector
 through its real input format.
 
@@ -53,8 +53,8 @@ SEEDS = range(6)
 
 
 def encode(vv_db: np.ndarray, vh_db: np.ndarray) -> bytes:
-    """dB arrays -> PNG bytes, mirroring _EVALSCRIPT in app/satellite.py.
-    If that evalscript's clamp ranges change, this has to change with it."""
+    """dB arrays -> PNG bytes, mirroring _TILE_RESCALE in app/satellite.py.
+    If those clamp ranges change, this has to change with it."""
 
     def norm(band, low, high):
         return np.round(np.clip((np.clip(band, low, high) - low) / (high - low), 0, 1) * 255)

@@ -1,16 +1,26 @@
-"""Fetches a real Sentinel-1 SAR tile from the Copernicus Data Space
-Ecosystem's Sentinel Hub Process API, for a small area around a point.
+"""Real Sentinel-1 SAR imagery from Microsoft Planetary Computer.
 
-Stdlib urllib only (no requests/httpx dependency) — matches slack_util.py's
-style. Two calls: an OAuth client-credentials token, then the Process API
-itself, which returns raw image bytes.
+Planetary Computer serves the Sentinel-1 archive (2014 onward, open sea
+included) as radiometrically terrain-corrected (RTC) backscatter, and its
+Data API renders a crop of one scene server-side and returns a PNG. Neither
+the STAC search nor the Data API needs a key, so the backend works without
+any satellite credentials. Stdlib urllib only, like slack_util.py.
+
+Every image is one GET against one scene (STAC item). An area that spans
+several scenes is fetched scene by scene and composited here, in time
+order, so the newest pass ends up on top.
+
+Imagery: Contains modified Copernicus Sentinel data, processed by Microsoft
+Planetary Computer (sentinel-1-rtc, CC BY 4.0).
 """
 
 import io
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -19,211 +29,141 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from app import geo
 from app.config import settings
 
-_TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
-_PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
+_STAC_SEARCH_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
+_DATA_URL = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox"
+COLLECTION = "sentinel-1-rtc"
+ATTRIBUTION = "Contains modified Copernicus Sentinel data {year}, processed by Microsoft Planetary Computer"
 
-# Dual-polarization (VV + VH) output, dB-scaled and packed into a 3-channel
-# image: R=VV, G=VH, B=VV-VH contrast. Chosen over single-band VV for two
-# reasons: (1) cross-polarization (VH) is more oil-discriminative than VV
-# alone — an established finding in SAR oil-spill literature, since VH is
-# less sensitive to wind-roughened "look-alike" patches that fool VV-only
-# analysis; (2) a 3-channel image is directly usable by a standard
-# ImageNet-style CNN input later (see ML_INTEGRATION.md), whereas a
-# single-band image would need reshaping first. dB (log) scaling is used
-# because linear radar backscatter has a huge dynamic range that clips
-# poorly into 8-bit; dB compresses it into a usable, roughly-linear range.
-# The -25..0 / -30..-5 / 0..15 dB clamp ranges below are reasonable
-# approximations for Sentinel-1 GRD sea-surface backscatter, not a
-# radiometrically calibrated model — documented here rather than tuned
-# against ground truth, same as the rest of spill_detect.py's heuristics.
+# Detector tile: dual-polarization (VV + VH), dB-scaled and packed into a
+# 3-channel image: R=VV, G=VH, B=VV-VH contrast. Chosen over single-band VV
+# for two reasons: (1) cross-polarization (VH) is more oil-discriminative than
+# VV alone, an established finding in SAR oil-spill literature, since VH is
+# less sensitive to wind-roughened "look-alike" patches; (2) a 3-channel
+# image is directly usable by a standard ImageNet-style CNN later (see
+# ML_INTEGRATION.md). dB (log) scaling is used because linear backscatter
+# has a huge dynamic range that clips poorly into 8-bit. The clamp ranges are
+# approximations for sea-surface backscatter, not a calibrated model;
+# spill_detect.py mirrors them to decode the bands back into dB.
 #
-# A 4th (alpha) band carries Sentinel Hub's dataMask: 0 outside the radar
-# swath, 255 inside. Without it, "no data" and "water so dark it clipped to
-# the floor" are both pure black, and the detector had to guess which is
-# which. spill_detect.py reads the alpha band when it is present.
-_EVALSCRIPT = """
-//VERSION=3
-function setup() {
-  return {
-    input: ["VV", "VH", "dataMask"],
-    output: { bands: 4, sampleType: "UINT8" }
-  };
-}
-function toDb(x) {
-  return 10 * Math.log10(Math.max(x, 1e-5));
-}
-function normalize(db, minDb, maxDb) {
-  var clamped = Math.min(Math.max(db, minDb), maxDb);
-  return Math.round(((clamped - minDb) / (maxDb - minDb)) * 255);
-}
-function evaluatePixel(sample) {
-  var vvDb = toDb(sample.VV);
-  var vhDb = toDb(sample.VH);
-  var r = normalize(vvDb, -25, 0);
-  var g = normalize(vhDb, -30, -5);
-  var b = normalize(vvDb - vhDb, 0, 15);
-  return [r, g, b, sample.dataMask * 255];
-}
-"""
+# The Data API adds a 4th (alpha) band: 0 outside the radar swath, 255
+# inside, so "no data" and "very dark water" are never confused.
+_VV_DB = "10*log10(vv_b1)"
+_VH_DB = "10*log10(vh_b1)"
+_DUAL_POL_EXPRESSION = f"{_VV_DB};{_VH_DB};{_VV_DB}-{_VH_DB}"
+# Early Sentinel-1 scenes (much of 2015) are VV-only (1SSV). For those the VH
+# channel is VV shifted by the typical open-sea VV-VH ratio (11 dB), so the
+# detector still reads every pixel as water and judges damping on VV alone.
+_SEA_RATIO_DB = 11
+_SINGLE_POL_EXPRESSION = f"{_VV_DB};{_VV_DB}-{_SEA_RATIO_DB};{_SEA_RATIO_DB}+0*vv_b1"
+_TILE_RESCALE = ["-25,0", "-30,-5", "0,15"]
+
+# Map overlays: plain VV in grayscale (oil-damped water is dark), stretched
+# over -25..-5 dB where sea-surface backscatter sits, with the alpha band.
+_MAP_EXPRESSION = _VV_DB
+_MAP_RESCALE = ["-25,-5"]
+
+# Scenes of one orbit pass are acquired seconds apart; passes are hours apart.
+_PASS_GAP = timedelta(minutes=10)
 
 
 class SatelliteFetchError(Exception):
-    """Real image fetch failed — bad/missing credentials, no Sentinel-1 pass
-    over the area in the lookback window, or a Copernicus-side error."""
+    """Real image fetch failed: no Sentinel-1 pass over the area in the
+    search window, or a Planetary Computer error."""
 
 
-def _get_token() -> str:
-    if not settings.copernicus_client_id or not settings.copernicus_client_secret:
-        raise SatelliteFetchError(
-            "Copernicus credentials are not configured (COPERNICUS_CLIENT_ID/SECRET)."
-        )
+# --------------------------------------------------------------------- #
+# HTTP
+# --------------------------------------------------------------------- #
 
-    data = urllib.parse.urlencode(
-        {
-            "client_id": settings.copernicus_client_id,
-            "client_secret": settings.copernicus_client_secret,
-            "grant_type": "client_credentials",
-        }
-    ).encode()
-    request = urllib.request.Request(
-        _TOKEN_URL,
-        data=data,
-        method="POST",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            return json.loads(response.read())["access_token"]
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:200]
-        raise SatelliteFetchError(f"Copernicus login failed ({e.code}): {detail}") from e
-    except urllib.error.URLError as e:
-        raise SatelliteFetchError(f"Could not reach Copernicus: {e.reason}") from e
-
-
-def tile_bbox(lat: float, lng: float, half_width_deg: float) -> list[float]:
-    """[west, south, east, north] of a detection tile. The tile is requested
-    in CRS84 over exactly this box, so app.geo.GeoTransform(bbox, w, h) is its
-    exact pixel -> lon/lat transform."""
-    return [lng - half_width_deg, lat - half_width_deg, lng + half_width_deg, lat + half_width_deg]
+def _request(url: str, payload: Optional[dict] = None, timeout: int = 60, attempts: int = 3) -> bytes:
+    headers = {"User-Agent": "SeaSentry/1.0"}
+    if settings.planetary_computer_key:
+        headers["Ocp-Apim-Subscription-Key"] = settings.planetary_computer_key
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    last_error = "unknown error"
+    for attempt in range(attempts):
+        request = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:300]
+            last_error = f"Planetary Computer request failed ({e.code}): {detail}"
+            # 4xx other than rate limiting will not improve on retry.
+            if e.code < 500 and e.code != 429:
+                break
+        except (urllib.error.URLError, TimeoutError) as e:
+            last_error = f"Could not reach Planetary Computer: {getattr(e, 'reason', e)}"
+        time.sleep(1.5 * (attempt + 1))
+    raise SatelliteFetchError(last_error)
 
 
-def fetch_sar_tile(
-    lat: float,
-    lng: float,
-    half_width_deg: float = 0.03,
-    size_px: int = 512,
-    lookback_days: int = 30,
-    from_date: Optional[str] = None,
-    to_date: Optional[str] = None,
-) -> bytes:
-    """Returns raw PNG bytes of a 4-band (VV/VH/contrast + dataMask alpha, see _EVALSCRIPT)
-    Sentinel-1 GRD tile centered on (lat, lng), from the most recent pass
-    within the search window. By default that window is the last
-    lookback_days; pass from_date/to_date (plain "YYYY-MM-DD" strings, as
-    picked in the dashboard's date-range fields) to search a specific range
-    instead — useful since Sentinel-1's revisit time over a point is
-    roughly 6-12 days, so "most recent" isn't always what's wanted. Raises
-    SatelliteFetchError if no image can be produced."""
-    token = _get_token()
-    bbox = tile_bbox(lat, lng, half_width_deg)
-    now = datetime.now(timezone.utc)
+# --------------------------------------------------------------------- #
+# Catalogue search
+# --------------------------------------------------------------------- #
 
-    if from_date and to_date:
-        time_from = f"{from_date}T00:00:00Z"
-        time_to = f"{to_date}T23:59:59Z"
-    else:
-        time_from = (now - timedelta(days=lookback_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        time_to = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+class Scene:
+    """One Sentinel-1 RTC scene (STAC item) from the catalogue."""
 
-    payload = {
-        "input": {
-            "bounds": {
-                "bbox": bbox,
-                "properties": {"crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"},
-            },
-            "data": [
-                {
-                    "type": "sentinel-1-grd",
-                    "dataFilter": {
-                        "timeRange": {"from": time_from, "to": time_to},
-                        "acquisitionMode": "IW",
-                        "polarization": "DV",
-                        "mosaickingOrder": "mostRecent",
-                    },
-                    # Terrain-corrected (orthorectified) sigma0, so the tile
-                    # lines up with the map and backscatter is comparable
-                    # between passes. Note: orthorectification costs more
-                    # Copernicus processing units per request.
-                    "processing": {"orthorectify": True, "backCoefficient": "SIGMA0_ELLIPSOID"},
-                }
-            ],
-        },
-        "output": {
-            "width": size_px,
-            "height": size_px,
-            "responses": [{"identifier": "default", "format": {"type": "image/png"}}],
-        },
-        "evalscript": _EVALSCRIPT,
+    def __init__(self, feature: dict):
+        self.id: str = feature["id"]
+        self.acquired = _parse_time(feature["properties"]["datetime"])
+        self.dual_pol = "vh" in feature.get("assets", {})
+        geometry = feature.get("geometry") or {}
+        polygons = geometry.get("coordinates", [])
+        self.rings = [polygons[0]] if geometry.get("type") == "Polygon" else [p[0] for p in polygons if p]
+        self.platform: str = feature["properties"].get("platform", "Sentinel-1")
+
+    def covered(self, bbox: list[float]) -> float:
+        return sum(_clip_area(ring, bbox) for ring in self.rings)
+
+
+def _parse_time(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def search_scenes(bbox: list[float], start: datetime, end: datetime, max_pages: int = 10) -> list[Scene]:
+    """Every Sentinel-1 RTC scene intersecting bbox in [start, end], oldest first."""
+    body: Optional[dict] = {
+        "collections": [COLLECTION],
+        "bbox": bbox,
+        "datetime": f"{_iso(start)}/{_iso(end)}",
+        "limit": 100,
     }
-
-    request = urllib.request.Request(
-        _PROCESS_URL,
-        data=json.dumps(payload).encode(),
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-            "Accept": "image/png",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read()
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        raise SatelliteFetchError(f"Sentinel Hub request failed ({e.code}): {detail}") from e
-    except urllib.error.URLError as e:
-        raise SatelliteFetchError(f"Could not reach Sentinel Hub: {e.reason}") from e
+    url = _STAC_SEARCH_URL
+    scenes: list[Scene] = []
+    for _ in range(max_pages):
+        found = json.loads(_request(url, body, timeout=30))
+        scenes += [Scene(f) for f in found.get("features", [])]
+        follow = next((link for link in found.get("links", []) if link.get("rel") == "next"), None)
+        if not follow:
+            break
+        url = follow.get("href", _STAC_SEARCH_URL)
+        body = follow.get("body") if follow.get("method", "GET").upper() == "POST" else None
+    return sorted(scenes, key=lambda s: s.acquired)
 
 
-# --------------------------------------------------------------------- #
-# Map overview: the latest Sentinel-1 pass over a whole area, for display
-# --------------------------------------------------------------------- #
-
-_CATALOG_URL = "https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search"
-
-# Plain VV backscatter in grayscale (oil-damped water is dark), stretched over
-# -25..-5 dB where sea-surface backscatter sits. Second band is the dataMask,
-# so areas the pass did not cover come out transparent on the map.
-_OVERVIEW_EVALSCRIPT = """
-//VERSION=3
-function setup() {
-  return { input: ["VV", "dataMask"], output: { bands: 2, sampleType: "UINT8" } };
-}
-function evaluatePixel(s) {
-  var db = 10 * Math.log(Math.max(s.VV, 1e-5)) / Math.LN10;
-  var v = Math.max(0, Math.min(1, (db + 25) / 20));
-  return [v * 255, s.dataMask * 255];
-}
-"""
+def group_passes(scenes: list[Scene]) -> list[list[Scene]]:
+    """Scenes of the same orbit pass (acquired within minutes) grouped, oldest pass first."""
+    passes: list[list[Scene]] = []
+    for scene in sorted(scenes, key=lambda s: s.acquired):
+        if passes and scene.acquired - passes[-1][-1].acquired <= _PASS_GAP:
+            passes[-1].append(scene)
+        else:
+            passes.append([scene])
+    return passes
 
 
-def _post_json(url: str, token: str, payload: dict, accept: str, timeout: int) -> bytes:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode(),
-        method="POST",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": accept},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        raise SatelliteFetchError(f"Sentinel Hub request failed ({e.code}): {detail}") from e
-    except urllib.error.URLError as e:
-        raise SatelliteFetchError(f"Could not reach Sentinel Hub: {e.reason}") from e
+def _window(lookback_days: int) -> tuple[datetime, datetime]:
+    now = datetime.now(timezone.utc)
+    return now - timedelta(days=lookback_days), now
 
 
 def _clip_area(ring: list[list[float]], bbox: list[float]) -> float:
@@ -252,78 +192,114 @@ def _clip_area(ring: list[list[float]], bbox: list[float]) -> float:
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))) / 2
 
 
-def best_pass(token: str, bbox: list[float], lookback_days: int, min_coverage: float = 0.6) -> tuple[datetime, float]:
-    """Most recent Sentinel-1 IW pass that covers at least min_coverage of
-    bbox (scenes from one orbit, minutes apart, are counted together).
-    Falls back to the best-covering pass if none reaches the threshold.
-    Returns (acquisition time, covered fraction)."""
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=lookback_days)
-    body = {
-        "collections": ["sentinel-1-grd"],
-        "bbox": bbox,
-        "datetime": f"{start:%Y-%m-%dT%H:%M:%SZ}/{now:%Y-%m-%dT%H:%M:%SZ}",
-        "limit": 100,
-        "filter": "sar:instrument_mode = 'IW'",
-        "filter-lang": "cql2-text",
-        "fields": {"include": ["properties.datetime", "geometry"], "exclude": []},
-    }
-    found = json.loads(_post_json(_CATALOG_URL, token, body, "application/geo+json, application/json", 30))
-    scenes = []
-    for feature in found.get("features", []):
-        when = datetime.strptime(feature["properties"]["datetime"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        geometry = feature.get("geometry") or {}
-        polygons = geometry.get("coordinates", [])
-        if geometry.get("type") == "Polygon":
-            polygons = [polygons]
-        area = sum(_clip_area(poly[0], bbox) for poly in polygons if poly)
-        scenes.append((when, area))
-    if not scenes:
-        raise SatelliteFetchError(f"No Sentinel-1 pass over this area in the last {lookback_days} days.")
-
-    # Group scenes of the same orbit pass (acquired within 10 minutes).
-    scenes.sort()
-    passes: list[list] = []
-    for when, area in scenes:
-        if passes and when - passes[-1][0] <= timedelta(minutes=10):
-            passes[-1][0] = when
-            passes[-1][1] += area
-        else:
-            passes.append([when, area])
+def best_pass(bbox: list[float], start: datetime, end: datetime, min_coverage: float = 0.6) -> list[Scene]:
+    """The scenes of the most recent pass in the window that covers at least
+    min_coverage of bbox; the best-covering pass if none does."""
+    passes = group_passes(search_scenes(bbox, start, end))
+    if not passes:
+        raise SatelliteFetchError(
+            f"No Sentinel-1 pass over this area between {start:%Y-%m-%d} and {end:%Y-%m-%d}."
+        )
     bbox_area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1])
-    ranked = [(when, min(1.0, area / bbox_area)) for when, area in passes]
-    good = [p for p in ranked if p[1] >= min_coverage]
-    return max(good) if good else max(ranked, key=lambda p: (p[1], p[0]))
+    ranked = [(min(1.0, sum(s.covered(bbox) for s in p) / bbox_area), p) for p in passes]
+    good = [p for coverage, p in ranked if coverage >= min_coverage]
+    if good:
+        return good[-1]
+    return max(ranked, key=lambda r: (r[0], r[1][-1].acquired))[1]
 
 
-def _render_map_png(token: str, bbox: list[float], width: int, height: int, time_from: datetime, time_to: datetime, timeout: int) -> bytes:
-    """Grayscale VV + dataMask over bbox, rendered on the Web Mercator
-    (EPSG:3857) grid. Leaflet draws an imageOverlay by stretching it linearly
-    in Mercator between its corner coordinates, so only a Mercator raster
-    lands where it belongs; a CRS84 raster of the whole Caspian came out
-    ~23 km north around Absheron. See app/geo.py."""
-    payload = {
-        "input": {
-            "bounds": {"bbox": geo.mercator_bbox(bbox), "properties": {"crs": geo.EPSG3857}},
-            "data": [
-                {
-                    "type": "sentinel-1-grd",
-                    "dataFilter": {
-                        "timeRange": {"from": f"{time_from:%Y-%m-%dT%H:%M:%SZ}", "to": f"{time_to:%Y-%m-%dT%H:%M:%SZ}"},
-                        "acquisitionMode": "IW",
-                        "polarization": "DV",
-                        "mosaickingOrder": "mostRecent",
-                    },
-                    # Range-Doppler terrain correction: the GRD scene is geocoded
-                    # by Copernicus before it is resampled onto our grid.
-                    "processing": {"orthorectify": True, "backCoefficient": "SIGMA0_ELLIPSOID"},
-                }
-            ],
-        },
-        "output": {"width": width, "height": height, "responses": [{"identifier": "default", "format": {"type": "image/png"}}]},
-        "evalscript": _OVERVIEW_EVALSCRIPT,
-    }
-    return _post_json(_PROCESS_URL, token, payload, "image/png", timeout)
+# --------------------------------------------------------------------- #
+# Rendering
+# --------------------------------------------------------------------- #
+
+def _render(scene: Scene, bbox: list[float], width: int, height: int, expression: str, rescale: list[str], crs: Optional[str], timeout: int = 90) -> Image.Image:
+    params = [
+        ("collection", COLLECTION),
+        ("item", scene.id),
+        ("expression", expression),
+        *[("rescale", r) for r in rescale],
+    ]
+    if crs:
+        params.append(("dst_crs", crs.lower()))
+    box = ",".join(f"{v:.6f}" for v in bbox)
+    url = f"{_DATA_URL}/{box}/{width}x{height}.png?{urllib.parse.urlencode(params)}"
+    return Image.open(io.BytesIO(_request(url, timeout=timeout)))
+
+
+def _composite(scenes: list[Scene], bbox: list[float], width: int, height: int, *, detector_bands: bool, crs: Optional[str]) -> bytes:
+    """Renders each scene over bbox and stacks them oldest-first, so the
+    newest pass is on top. Scenes that do not touch bbox are skipped."""
+    scenes = [s for s in sorted(scenes, key=lambda s: s.acquired) if s.covered(bbox) > 0]
+    if not scenes:
+        raise SatelliteFetchError("No Sentinel-1 scene covers this area.")
+
+    def render(scene: Scene) -> Image.Image:
+        if detector_bands:
+            expression = _DUAL_POL_EXPRESSION if scene.dual_pol else _SINGLE_POL_EXPRESSION
+            return _render(scene, bbox, width, height, expression, _TILE_RESCALE, crs).convert("RGBA")
+        return _render(scene, bbox, width, height, _MAP_EXPRESSION, _MAP_RESCALE, crs).convert("LA").convert("RGBA")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        layers = list(pool.map(render, scenes))
+    canvas = layers[0]
+    for layer in layers[1:]:
+        canvas = Image.alpha_composite(canvas, layer)
+
+    out = canvas if detector_bands else Image.merge("LA", (canvas.getchannel("R"), canvas.getchannel("A")))
+    buf = io.BytesIO()
+    out.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+# --------------------------------------------------------------------- #
+# Public API
+# --------------------------------------------------------------------- #
+
+def tile_bbox(lat: float, lng: float, half_width_deg: float) -> list[float]:
+    """[west, south, east, north] of a detection tile. The tile is rendered
+    in lon/lat (EPSG:4326) over exactly this box, so
+    app.geo.GeoTransform(bbox, w, h) is its exact pixel -> lon/lat transform."""
+    return [lng - half_width_deg, lat - half_width_deg, lng + half_width_deg, lat + half_width_deg]
+
+
+def fetch_sar_tile(
+    lat: float,
+    lng: float,
+    half_width_deg: float = 0.03,
+    size_px: int = 512,
+    lookback_days: int = 30,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+) -> bytes:
+    """Returns raw PNG bytes of a 4-band (VV/VH/contrast + swath alpha)
+    Sentinel-1 tile centered on (lat, lng), from the most recent pass in the
+    search window. By default that window is the last lookback_days; pass
+    from_date/to_date ("YYYY-MM-DD", as picked in the dashboard's date
+    fields) to search a specific range instead; Sentinel-1 revisits a point
+    only every few days, so "most recent" is not always what is wanted.
+    Raises SatelliteFetchError if no image can be produced."""
+    bbox = tile_bbox(lat, lng, half_width_deg)
+    if from_date and to_date:
+        start = datetime.fromisoformat(f"{from_date}T00:00:00+00:00")
+        end = datetime.fromisoformat(f"{to_date}T23:59:59+00:00")
+    else:
+        start, end = _window(lookback_days)
+    scenes = best_pass(bbox, start, end)
+    return _composite(scenes, bbox, size_px, size_px, detector_bands=True, crs=None)
+
+
+def fetch_case_tile(bbox: list[float], width: int, height: int, scene_ids: list[str]) -> bytes:
+    """Detector-band tile of specific, named scenes (a documented case)."""
+    found = {s.id: s for s in _scenes_by_id(scene_ids)}
+    missing = [i for i in scene_ids if i not in found]
+    if missing:
+        raise SatelliteFetchError(f"Scene(s) not in the catalogue: {', '.join(missing)}")
+    return _composite(list(found.values()), bbox, width, height, detector_bands=True, crs=None)
+
+
+def _scenes_by_id(scene_ids: list[str]) -> list[Scene]:
+    found = json.loads(_request(_STAC_SEARCH_URL, {"collections": [COLLECTION], "ids": scene_ids, "limit": 100}, timeout=30))
+    return [Scene(f) for f in found.get("features", [])]
 
 
 def map_size(bbox: list[float], *, width: int | None = None, height: int | None = None) -> tuple[int, int]:
@@ -336,80 +312,45 @@ def map_size(bbox: list[float], *, width: int | None = None, height: int | None 
     return round(height * ratio), height
 
 
-def fetch_sar_overview(
-    bbox: list[float], width: int, height: int, lookback_days: int = 14
-) -> tuple[bytes, datetime]:
+def fetch_sar_overview(bbox: list[float], width: int, height: int, lookback_days: int = 14) -> tuple[bytes, datetime]:
     """Returns (PNG bytes, acquisition time) for the most recent Sentinel-1
-    pass that covers most of bbox (see best_pass): grayscale VV with a dataMask
-    alpha band, on the EPSG:3857 grid. Only that one pass is rendered (a
-    2-hour window around it), so the image always matches the date shown next
-    to it; parts of bbox the pass missed are transparent, which is also how
-    the pass's real footprint shows on the map."""
-    token = _get_token()
-    acquired, _coverage = best_pass(token, bbox, lookback_days)
-    png = _render_map_png(token, bbox, width, height, acquired - timedelta(hours=1), acquired + timedelta(hours=1), 90)
-    return png, acquired
+    pass that covers most of bbox: grayscale VV with an alpha band, on the
+    Web Mercator (EPSG:3857) grid. Leaflet stretches an imageOverlay linearly
+    in Mercator between its corners, so only a Mercator raster lands where it
+    belongs (see app/geo.py). Only that one pass is drawn, so the image
+    always matches the date shown next to it."""
+    scenes = best_pass(bbox, *_window(lookback_days))
+    png = _composite(scenes, bbox, width, height, detector_bands=False, crs=geo.EPSG3857)
+    return png, scenes[0].acquired
 
 
 def fetch_sar_pass(bbox: list[float], width: int, height: int, acquired: datetime) -> bytes:
     """One specific pass (as listed by list_passes) over bbox, EPSG:3857 grid."""
-    token = _get_token()
-    return _render_map_png(token, bbox, width, height, acquired - timedelta(minutes=15), acquired + timedelta(minutes=15), 120)
-
-
-def pass_times(token: str, bbox: list[float], lookback_days: int, max_pages: int = 10) -> list[datetime]:
-    """Acquisition times of every Sentinel-1 IW scene over bbox in the window (paged)."""
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=lookback_days)
-    body = {
-        "collections": ["sentinel-1-grd"],
-        "bbox": bbox,
-        "datetime": f"{start:%Y-%m-%dT%H:%M:%SZ}/{now:%Y-%m-%dT%H:%M:%SZ}",
-        "limit": 100,
-        "filter": "sar:instrument_mode = 'IW'",
-        "filter-lang": "cql2-text",
-        "fields": {"include": ["properties.datetime"], "exclude": []},
-    }
-    times: list[datetime] = []
-    for _ in range(max_pages):
-        found = json.loads(_post_json(_CATALOG_URL, token, body, "application/geo+json, application/json", 30))
-        times += [
-            datetime.strptime(f["properties"]["datetime"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-            for f in found.get("features", [])
-        ]
-        next_token = (found.get("context") or {}).get("next")
-        if not next_token:
-            break
-        body["next"] = next_token
-    return sorted(times)
+    scenes = search_scenes(bbox, acquired - timedelta(minutes=1), acquired + _PASS_GAP)
+    if not scenes:
+        raise SatelliteFetchError(f"No Sentinel-1 scene at {_iso(acquired)} over this area.")
+    group = group_passes(scenes)[0]
+    return _composite(group, bbox, width, height, detector_bands=False, crs=geo.EPSG3857)
 
 
 def list_passes(bbox: list[float], lookback_days: int) -> list[datetime]:
-    """Sentinel-1 IW passes over bbox in the window, newest first. Scenes of
-    the same orbit (acquired within 10 minutes) count as one pass, stamped
+    """Sentinel-1 passes over bbox in the window, newest first, each stamped
     with the time of its first scene."""
-    token = _get_token()
-    passes: list[datetime] = []
-    for when in pass_times(token, bbox, lookback_days):
-        if not passes or when - passes[-1] > timedelta(minutes=10):
-            passes.append(when)
-    return sorted(passes, reverse=True)
+    passes = group_passes(search_scenes(bbox, *_window(lookback_days)))
+    return sorted((p[0].acquired for p in passes), reverse=True)
 
 
-def fetch_sar_mosaic(
-    bbox: list[float], width: int, height: int, lookback_days: int = 14
-) -> tuple[bytes, datetime, datetime]:
+def fetch_sar_mosaic(bbox: list[float], width: int, height: int, lookback_days: int = 14) -> tuple[bytes, datetime, datetime]:
     """Returns (PNG bytes, oldest pass, newest pass) for a mosaic of every
     Sentinel-1 pass over bbox in the window, newest on top, on the EPSG:3857
     grid. One pass never covers a whole sea, so this is the way to show all
     of it; the date range is returned so the map can say which days it is
     built from."""
-    token = _get_token()
-    times = pass_times(token, bbox, lookback_days)
-    if not times:
+    scenes = search_scenes(bbox, *_window(lookback_days))
+    if not scenes:
         raise SatelliteFetchError(f"No Sentinel-1 pass over this area in the last {lookback_days} days.")
-    png = _render_map_png(token, bbox, width, height, times[0] - timedelta(hours=1), times[-1] + timedelta(hours=1), 120)
-    return png, times[0], times[-1]
+    png = _composite(scenes, bbox, width, height, detector_bands=False, crs=geo.EPSG3857)
+    return png, scenes[0].acquired, scenes[-1].acquired
 
 
 # --------------------------------------------------------------------- #

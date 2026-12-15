@@ -1,7 +1,7 @@
 """Real (non-ML) oil-spill detection pass.
 
 Fetches an actual current Sentinel-1 SAR tile for a given point (via
-app/satellite.py's Copernicus/Sentinel Hub integration) and runs a classical
+app/satellite.py, Microsoft Planetary Computer) and runs a classical
 computer-vision heuristic (app/spill_detect.py) over the real pixels to look
 for a dark-signature blob. This is deliberately NOT a trained model — see
 backend/ML_INTEGRATION.md for the plan to replace spill_detect.analyze_tile()
@@ -90,7 +90,7 @@ def _draw_overlay(display_png: bytes, result: DetectionResult) -> str:
 def geolocate(result: DetectionResult, transform: geo.GeoTransform) -> tuple[tuple[float, float], dict | None]:
     """Detector pixels -> the slick's (lat, lng) centroid and GeoJSON outline,
     through the tile's geotransform. The tile is an orthorectified CRS84 grid
-    (app/satellite.py), so this affine transform is exact; see app/geo.py."""
+    (app/satellite.py renders it in EPSG:4326), so this affine transform is exact; see app/geo.py."""
     if result.centroid_px:
         lng, lat = transform.pixel_to_lonlat(*result.centroid_px)
     else:

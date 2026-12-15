@@ -31,11 +31,11 @@ class Settings(BaseSettings):
     # until a workspace webhook is configured.
     slack_webhook_url: str = ""
 
-    # Copernicus Data Space Ecosystem OAuth client (dataspace.copernicus.eu)
-    # for fetching real Sentinel-1 SAR tiles — see app/satellite.py. Left
-    # blank, /detect returns a clear 502 instead of silently faking a result.
-    copernicus_client_id: str = ""
-    copernicus_client_secret: str = ""
+    # Real Sentinel-1 SAR comes from Microsoft Planetary Computer, which
+    # needs no key today (see app/satellite.py). If Microsoft ever starts
+    # enforcing keys again, put a free Planetary Computer subscription key
+    # here; it is sent as Ocp-Apim-Subscription-Key. Blank = anonymous.
+    planetary_computer_key: str = ""
 
     # aisstream.io API key for real AIS vessel positions (app/ais.py). Left
     # blank, GET /vessels/live returns a clear error instead of faking data.
