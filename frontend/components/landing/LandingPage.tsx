@@ -22,6 +22,9 @@ import { useReveal } from "./useReveal";
 /** The project's "About" site. */
 const ABOUT_URL = "https://info.seasentry.space";
 
+/** NVIDIA's required trademark attribution; kept in English as legal text. */
+const TRADEMARK_NOTICE = "NVIDIA and the NVIDIA logo are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries.";
+
 const copy = {
   en: {
     territory: "A clearer view of the Caspian",
@@ -35,6 +38,8 @@ const copy = {
     preview: "Real screenshots from the SeaSentry operator dashboard", shotOverview: "SeaSentry dashboard: Caspian Sea map with Sentinel-1 radar imagery and the incident queue", shotIncident: "SeaSentry incident view: a possible spill off the Sangachal coast with its details", monitor: "Monitoring map", queue: "Review queue", review: "Specialist review required", event: "Possible surface anomaly", pending: "Awaiting specialist", context: "Local conditions", observation: "Observation details", source: "Sentinel-1 radar imagery", mapLabel: "Illustrative Caspian monitoring map with two observations near Baku and Sangachal",
     ready: "A better view. A clearer response.", readyBody: "Open the demo workspace and follow an observation from first signal to a human decision.",
     footer: "Caspian Sea oil-spill intelligence", about: "About SeaSentry", menu: "Open navigation", closeMenu: "Close navigation", loading: "Opening workspace…", baku: "Baku", sea: "Caspian Sea", sangachal: "Sangachal coast", corridor: "Baku corridor", skip: "Skip to content", nav: "Main navigation", footerNav: "Footer navigation",
+    inceptionTitle: "NVIDIA Inception Program Member",
+    inceptionBody: "SeaSentry is a member of the NVIDIA Inception program, supporting our AI-driven maritime surveillance, Sentinel-1 SAR telemetry, and oil spill detection workflows for the Caspian Sea.",
   },
   az: {
     territory: "Xəzərə daha aydın baxış",
@@ -48,6 +53,8 @@ const copy = {
     preview: "SeaSentry operator panelindən real ekran görüntüləri", shotOverview: "SeaSentry paneli: Sentinel-1 radar təsvirləri ilə Xəzər xəritəsi və hadisə növbəsi", shotIncident: "SeaSentry hadisə görünüşü: Səngəçal sahili yaxınlığında mümkün sızma və onun məlumatları", monitor: "Monitorinq xəritəsi", queue: "Baxış növbəsi", review: "Mütəxəssis baxışı tələb olunur", event: "Mümkün səth anomaliyası", pending: "Mütəxəssis gözlənilir", context: "Yerli şərait", observation: "Müşahidə məlumatları", source: "Sentinel-1 radar təsvirləri", mapLabel: "Bakı və Səngəçal yaxınlığında iki müşahidə olan illüstrativ Xəzər monitorinq xəritəsi",
     ready: "Daha aydın baxış. Dəqiq cavab.", readyBody: "Demo iş sahəsini aç və müşahidəni ilk siqnaldan insan qərarına qədər izlə.",
     footer: "Xəzər dənizində neft sızması monitorinqi", about: "SeaSentry haqqında", menu: "Naviqasiyanı aç", closeMenu: "Naviqasiyanı bağla", loading: "İş sahəsi açılır…", baku: "Bakı", sea: "Xəzər dənizi", sangachal: "Səngəçal sahili", corridor: "Bakı dəhlizi", skip: "Məzmuna keç", nav: "Əsas naviqasiya", footerNav: "Alt naviqasiya",
+    inceptionTitle: "NVIDIA Inception Program üzvü",
+    inceptionBody: "SeaSentry NVIDIA Inception proqramının üzvüdür. Proqram Xəzər dənizi üçün süni intellektə əsaslanan dəniz müşahidəsi, Sentinel-1 SAR telemetriyası və neft sızmasının aşkarlanması üzrə iş axınlarımızı dəstəkləyir.",
   },
 };
 
@@ -160,6 +167,14 @@ export default function LandingPage() {
 
       <section className={styles.finalCta}><div className={styles.finalCtaInner}><div><p className={styles.finalPromise}><ShieldCheck size={17} aria-hidden="true" />{c.humanNote}</p><RevealHeading text={c.ready} /><p className={styles.finalBody}>{c.readyBody}</p></div><div className={styles.finalActions}>{demoButton(c.launch)}<Link className={styles.registerLink} href="/register">{t.auth.createAccount}<ArrowRight size={15} aria-hidden="true" /></Link></div></div></section>
     </main>
-    <footer className={styles.footer}><div><Link href="/" className={styles.footerBrand} aria-label="SeaSentry"><Brand variant="default" /></Link><p>{c.footer}</p></div><nav aria-label={c.footerNav}><a href="#contact">{c.info}</a><a href={ABOUT_URL} target="_blank" rel="noreferrer">{c.about}</a><Link href="/login">{t.nav.login}</Link><Link href="/register">{t.nav.register}</Link></nav></footer>
+    <footer>
+      <div className={styles.footer}><div><Link href="/" className={styles.footerBrand} aria-label="SeaSentry"><Brand variant="default" /></Link><p>{c.footer}</p></div><nav aria-label={c.footerNav}><a href="#contact">{c.info}</a><a href={ABOUT_URL} target="_blank" rel="noreferrer">{c.about}</a><Link href="/login">{t.nav.login}</Link><Link href="/register">{t.nav.register}</Link></nav></div>
+      {/* Official NVIDIA artwork: shown as supplied, never recolored or cropped. The SVG carries its own clear space. */}
+      <section className={styles.inception} aria-labelledby="inception-title">
+        <Image src="/badges/nvidia-inception-program-badge.svg" alt="NVIDIA Inception Program" width={500} height={216} unoptimized className={styles.inceptionBadge} />
+        <div><h2 id="inception-title" translate="no">{c.inceptionTitle}</h2><p>{c.inceptionBody}</p></div>
+      </section>
+      <p className={styles.trademark}>{TRADEMARK_NOTICE}</p>
+    </footer>
   </div>;
 }
