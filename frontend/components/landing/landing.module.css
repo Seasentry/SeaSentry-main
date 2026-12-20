@@ -128,6 +128,13 @@
 .footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
 .footer nav a { color: var(--muted); font-size: 13px; text-decoration: none; }
 .footer nav a:hover { color: #2F6F78; }
+/* NVIDIA Inception membership strip: quiet, below the main footer row. The badge SVG already includes NVIDIA's clear space. */
+.inception, .trademark { margin-inline: max(48px, calc((100% - 1304px) / 2)); }
+.inception { display: flex; align-items: center; gap: 28px; padding: 22px 0; border-top: 1px solid var(--line); }
+.inceptionBadge { display: block; flex: none; width: auto; height: 48px; }
+.inception h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.4; color: var(--ink); }
+.inception p { margin: 4px 0 0; max-width: 640px; color: var(--muted); font-size: 12px; line-height: 1.65; text-wrap: pretty; }
+.trademark { margin-top: 0; margin-bottom: 0; padding: 0 0 28px; color: var(--muted); font-size: 11px; line-height: 1.55; }
 @media (max-width: 1400px) { .signalStrip { margin-inline: 48px; } }
 @media (max-width: 1100px) { .navInner { padding-inline: 28px; gap: 18px; }.desktopNav { gap: 22px; margin-right: 14px; }.heroInner { padding-inline: 28px; min-height: 600px; }.hero h1 { font-size: 68px; }.heroSub { font-size: 16px; max-width: 380px; }.heroActions { gap: 12px; }.primary { padding-inline: 16px; }.signalStrip { margin-inline: 28px; }.section { padding-inline: 28px; }.sectionHeading { gap: 44px; }.previewBody { grid-template-columns: 1fr 270px; }.previewQueue { padding-inline: 18px; }.finalCta { padding-inline: 28px; }.finalCtaInner { gap: 32px; }.footer { padding-inline: 28px; } }
 @media (max-width: 900px) { .desktopNav { display: none; }.menuButton { display: inline-flex; }.heroInner { grid-template-columns: 1fr 1fr; padding-top: 18px; min-height: 570px; }.hero h1 { font-size: 58px; }.heroActions { align-items: flex-start; }.heroSub { font-size: 16px; }.secondary { min-height: 40px; }.humanPromise { margin-top: 28px; font-size: 12px; }.signalStrip { gap: 22px; display: grid; grid-template-columns: repeat(2,1fr); }.signalStrip > span { font-size: 12px; }.section { padding-top: 80px; }.sectionHeading { grid-template-columns: 1fr; gap: 20px; }.sectionHeading p { max-width: 590px; }.steps { grid-template-columns: repeat(2,1fr); row-gap: 30px; }.steps li:nth-child(3) { padding-left: 0; border-left: 0; }.steps p { max-width: 280px; }.workspaceHeading { gap: 28px; flex-direction: column; align-items: flex-start; }.previewBody { grid-template-columns: 1fr 240px; }.mapLegend { right: 12px; bottom: 12px; font-size: 10px; }.previewQueue { padding: 22px 16px; }.workspace { padding-bottom: 80px; }.finalCtaInner { grid-template-columns: 1fr; gap: 30px; }.finalActions { display: flex; gap: 25px; justify-content: flex-start; align-items: center; }.footer { gap: 28px; }.footer nav { gap: 18px; } }
@@ -255,3 +262,6 @@
   .stagger > *, .revealWord, .stageBar i, .card { transition: none; }
   .liveDot { animation: none; }
 }
+@media (max-width: 1100px) { .inception, .trademark { margin-inline: 28px; } }
+@media (max-width: 700px) { .inception { flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 20px; }.inceptionBadge { height: 44px; } }
+@media (max-width: 480px) { .inception, .trademark { margin-inline: 22px; }.trademark { font-size: 10px; padding-bottom: 24px; } }
